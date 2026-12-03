@@ -14,7 +14,7 @@ export default function VerifyBox({ samples = [], rphIds = [] }) {
     const c = value.trim().toUpperCase().replace(/\s+/g, '');
     if (!c) { setError('Enter the batch code from the label, e.g. ' + (samples[0] || 'SBR-261201-1')); return; }
     if (rphIds.includes(c)) { router.push(`/halal/rph/${c}`); return; }
-    if (!/^[A-Z]{3}-\d{6}-\d{1,3}$/.test(c)) { setError('Batch codes look like ABC-YYMMDD-N, for example ' + (samples[0] || 'SBR-261201-1') + '.'); return; }
+    if (!/^[A-Z]{3}-\d{6}-\d{1,19}$/.test(c)) { setError('Batch codes look like ABC-YYMMDD-N, for example ' + (samples[0] || 'SBR-261201-1') + '.'); return; }
     router.push(`/halal/batch/${c}`);
   }
 

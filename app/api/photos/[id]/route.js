@@ -2,7 +2,7 @@ import { getPhoto } from '@/lib/repository';
 
 export async function GET(_request, { params }) {
   const { id } = await params;
-  const photo = getPhoto(id);
+  const photo = await getPhoto(id);
   if (!photo) return new Response(null, { status: 404 });
 
   return new Response(photo.bytes, {

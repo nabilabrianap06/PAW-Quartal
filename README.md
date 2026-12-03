@@ -32,15 +32,15 @@ The detail and home pages use 60-second ISR and are invalidated when a stage upd
 
 ## Demo data and credentials
 
-The demo stores stage updates, photos, and redemptions in a local SQLite database at `.quartal-data/quartal.sqlite`. Set `QUARTAL_DB_PATH` to use a different file. Google Sheets, Google Drive, OTP email, and Web Push are planned integrations.
+Without a Supabase connection, the demo stores stage updates, photos, redemptions, and inspections in a local SQLite database at `.quartal-data/quartal.sqlite`. Set `QUARTAL_DB_PATH` to use a different file. Google Sheets, Google Drive, OTP email, and Web Push are planned integrations.
 
 - The public website starts with demo animals from `lib/data.js` and displays saved stage updates and photos after reload.
 - Accounts, the login session and followed animals live in `localStorage` (`lib/session.js`).
   - **Demo donor account:** `ahmad.fauzi@gmail.com` / `quartal123`.
   - Any 6-digit code verifies a new account.
-- **Committee PIN** for `/panit`, `/acara` and `/halal/inspeksi`: `123456` (in `lib/data.js`).
+- **Committee PIN** for `/panit`, `/acara` and `/halal/inspeksi`: `123456` on localhost by default. Set the server-only `QUARTAL_DEMO_PIN` to a private six-digit value for Vercel.
 - Halal Monitor data comes from `lib/halal-data.js` through `lib/halal-repository.js`. Every slaughterhouse, person and certificate number there is **fictional**. Batches for the last 30 days are generated deterministically for each site and date, and each site has its own story: one is suspended after a critical stunning failure, one has an open segregation finding, one has a certificate expiring soon, and one is still pending certification.
-- Inspections submitted from `/halal/inspeksi` are saved in `localStorage`, and their public `/halal/batch/<code>` page works on the same browser.
+- New inspections are saved through the server. The public `/halal/batch/<code>` page and generated QR work on other devices. Keep the total of JPEG, PNG or WebP evidence under 3.5 MB per inspection. The public verification page displays attached demo photos.
 - `KPN-0311` is the already-used example each week. `KPN-0457`, `KPN-0458`, and `KPN-0459` can each be redeemed once per week. Other IDs are rejected.
 
 ## Run locally
@@ -54,9 +54,17 @@ npm run dev      # http://localhost:3000
 
 The camera and scanner need HTTPS or `localhost`.
 
+## Supabase database for a shared demo
+
+1. Create a Supabase project, then run both SQL files in [the migrations directory](supabase/migrations) in filename order in the project's SQL Editor.
+2. In the Supabase **Connect** panel, copy the **Transaction pooler** connection URI for a Vercel deployment. Add it as the server-only `QUARTAL_DATABASE_URL` environment variable. Use `.env.local` to test the hosted database from your machine. Add `sslmode=verify-full` and `sslrootcert=supabase/prod-ca-2021.crt` to the URI. The repository includes the public Supabase CA certificate for that deployment path.
+3. Restart the dev server or redeploy. Stage updates, demo photos, weekly coupon redemptions, and new Halal inspections will use Supabase Postgres.
+
+The app uses SQLite when `QUARTAL_DATABASE_URL` is unset. The migration creates an empty schema for application writes, and the sample animals and coupons still come from the app. Existing SQLite records stay in that file. The shared demo stores photos in Postgres so the record and its evidence can be saved together. Old Halal results previously created in a browser remain available only in that browser.
+
 ## Deploy to Vercel
 
-The SQLite demo expects a persistent, writable local disk. Connect persistent hosted storage before using these write flows on Vercel.
+Set up the Supabase database and private demo PIN before deploying. After deployment, submit an inspection on one device and scan its QR in another browser. Use fictional data and demo photos.
 
 ### Option A: GitHub + Vercel dashboard (recommended)
 

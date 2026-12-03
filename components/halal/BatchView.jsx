@@ -83,7 +83,11 @@ export default function BatchView({ batch: b, rph, local }) {
               <span className="caption muted">{b.evidence.photos} photos{b.evidence.videos ? ` · ${b.evidence.videos} video` : ''}</span>
             </div>
             <div className="thumbs thumbs--sm">
-              {Array.from({ length: Math.min(4, b.evidence.photos + b.evidence.videos) }, (_, i) => (
+              {b.evidence.paths ? b.evidence.paths.map((path, i) => (
+                <a key={path} className="thumb thumb--photo" href={path} target="_blank" rel="noreferrer">
+                  <img src={path} alt={`Demo inspection evidence ${i + 1}`} loading="lazy" />
+                </a>
+              )) : Array.from({ length: Math.min(4, b.evidence.photos + b.evidence.videos) }, (_, i) => (
                 <Placeholder key={i} className="thumb" icon={i === 0 && b.evidence.videos ? 'play' : 'image'} label={['Cut', 'Bleed-out', 'Knife check', 'Label'][i]} />
               ))}
             </div>

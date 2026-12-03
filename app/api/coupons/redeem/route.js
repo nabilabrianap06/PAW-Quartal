@@ -1,8 +1,8 @@
-import { DEMO_PIN } from '@/lib/data';
-import { redeemCoupon } from '@/lib/local-db';
+import { validCommitteePin } from '@/lib/committee-pin';
+import { redeemCoupon } from '@/lib/coupons';
 
 export async function POST(request) {
-  if (request.headers.get('x-committee-pin') !== DEMO_PIN.acara) {
+  if (!validCommitteePin(request)) {
     return Response.json({ error: 'Incorrect committee PIN.' }, { status: 403 });
   }
 
@@ -12,5 +12,5 @@ export async function POST(request) {
     return Response.json({ error: 'Enter a coupon ID up to 100 characters.' }, { status: 400 });
   }
 
-  return Response.json(redeemCoupon(id));
+  return Response.json(await redeemCoupon(id));
 }

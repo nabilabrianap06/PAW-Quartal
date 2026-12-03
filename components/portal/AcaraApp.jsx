@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
 import { Chip } from '../ui';
 import { PinScreen, TopBar } from './shared';
-import { DEMO_PIN } from '@/lib/data';
 import { fmtDayTimeWIB, fmtTimeWIB, fmtWeekWIB } from '@/lib/week';
 
 const OUTCOMES = {
@@ -62,7 +61,7 @@ export default function AcaraApp() {
     }
   }, [pin]);
 
-  if (step === 'pin') return <PinScreen portal="Event & Consumption Scanner" pin={DEMO_PIN.acara} onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Event & Consumption Scanner" onSuccess={unlock} />;
   if (step === 'checking') return <div className="phone"><div className="phone__body center-x"><p role="status">Checking coupon…</p></div></div>;
   if (step === 'result') return <ResultScreen result={result} onNext={next} />;
   return <ScannerScreen recent={recent} onCode={handleCode} onExit={() => { setPin(''); setStep('pin'); }} />;

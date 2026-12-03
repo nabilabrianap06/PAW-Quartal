@@ -12,7 +12,7 @@ export const revalidate = 60;
 
 export async function generateMetadata({ params }) {
   const { code } = await params;
-  return { title: `Batch ${decodeURIComponent(code).toUpperCase()}` };
+  return { title: `Batch ${code.toUpperCase()}` };
 }
 
 export default async function BatchPage({ params }) {
@@ -22,7 +22,7 @@ export default async function BatchPage({ params }) {
   return (
     <div className="page page--tint">
       <Navbar active="halal" />
-      {batch && rph ? <BatchView batch={batch} rph={rph} /> : <LocalBatch code={decodeURIComponent(code)} />}
+      {batch && rph ? <BatchView batch={batch} rph={rph} /> : <LocalBatch code={code} />}
       <Footer />
     </div>
   );

@@ -42,14 +42,14 @@ This is the page the QR on the label opens.
 - **Print certificate.** Print styles hide the navigation, so the page prints as a clean certificate.
 - An unknown code shows a warning that the label may not be genuine, not just a plain 404.
 
-### 2.4 Inspector portal (`/halal/inspeksi`, PIN `123456`)
+### 2.4 Inspector portal (`/halal/inspeksi`, local demo PIN `123456`)
 A phone-first flow, built like `/panit`:
 1. **PIN** (reuses the shared keypad).
 2. **Batch setup:** choose the slaughterhouse (suspended sites are disabled), the slaughterer on duty (Juleha status shown), the species and the head count (a stepper; ±100 for poultry).
 3. **Checklist, one control point per screen.** Large Pass, Fail and N/A buttons (N/A only for stunning) that work with gloves on. A failed point needs a written observation and can take photo evidence from the camera. A live verdict chip and a 10-segment progress bar stay on screen. Points that come from site records are pre-filled (no stunning at this site, or an expired Juleha) and shown as “pre-filled, confirm or change”.
 4. **Review:** the verdict up front, then every point. Tap any point to change it. For a rejection, the button turns red: *Submit & hold batch*.
-5. **Submitting:** saved to Sheets, evidence to Drive, QR label generated, supervisor notified (and the authority, for a rejection).
-6. **Done:** a preview of the batch label and a link to the public page. In the demo, inspections are stored in `localStorage`, so the public page works for them too.
+5. **Submitting:** the server checks the PIN and checklist, calculates the verdict, assigns a unique batch code, and saves the submission with any demo photos. The demo records rejected batches with a hold verdict.
+6. **Done:** the label shows a scannable QR and a link to the public batch page. Saved verdicts and demo photos are available to other devices using that link.
 
 ## 3. Verdict and score rules
 
@@ -85,7 +85,7 @@ A phone-first flow, built like `/panit`:
 `lib/halal-repository.js` is the only file that has to change when you move to Sheets. The pages call `getSlaughterhouses`, `getSlaughterhouse`, `getBatches`, `getBatch`, `getFindings` and `getHalalStats`.
 
 ## 6. Next steps (not built yet)
-- Real QR images on labels (for example, the `qrcode` package) and printing a label sheet per batch.
+- Print a label sheet per batch.
 - WhatsApp alerts to the supervisor and BPJPH contact on a rejection (reuse the qurban notification service).
 - An RPH admin login for closing findings with evidence, which raises the score.
 - Scheduled re-audit reminders 60 days before a certificate expires.

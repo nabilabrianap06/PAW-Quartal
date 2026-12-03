@@ -19,19 +19,32 @@ export function TopBar({ title, dark, onExit }) {
   );
 }
 
-// Shared 6-digit PIN screen (US-07). The PIN is validated against a sheet tab in
-// production; here it is checked against the demo PIN.
-export function PinScreen({ portal, pin, onSuccess }) {
+// Verify the shared demo PIN on the server before opening a committee portal.
+export function PinScreen({ portal, onSuccess }) {
   const [value, setValue] = useState('');
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (value.length !== 6) return;
-    if (value === pin) { const t = setTimeout(() => onSuccess(value), 150); return () => clearTimeout(t); }
-    setError(true);
-    const t = setTimeout(() => setValue(''), 700);
-    return () => clearTimeout(t);
-  }, [value, pin, onSuccess]);
+    const controller = new AbortController();
+    let reset;
+    function reject(message) {
+      setError(message);
+      reset = setTimeout(() => setValue(''), 700);
+    }
+    fetch('/api/demo-pin', {
+      method: 'POST',
+      headers: { 'x-committee-pin': value },
+      signal: controller.signal,
+    }).then(response => {
+      if (controller.signal.aborted) return;
+      if (response.ok) onSuccess(value);
+      else reject(response.status === 403 ? 'Incorrect PIN. Please try again.' : 'Could not check the PIN. Try again.');
+    }).catch(() => {
+      if (!controller.signal.aborted) reject('Could not check the PIN. Try again.');
+    });
+    return () => { controller.abort(); clearTimeout(reset); };
+  }, [value, onSuccess]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -42,8 +55,8 @@ export function PinScreen({ portal, pin, onSuccess }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  function press(d) { setError(false); setValue(v => (v.length < 6 ? v + d : v)); }
-  function back() { setError(false); setValue(v => v.slice(0, -1)); }
+  function press(d) { setError(''); setValue(v => (v.length < 6 ? v + d : v)); }
+  function back() { setError(''); setValue(v => v.slice(0, -1)); }
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'back'];
 
@@ -62,7 +75,7 @@ export function PinScreen({ portal, pin, onSuccess }) {
           ))}
         </div>
         {error
-          ? <Chip tone="danger" icon="alert" large>Incorrect PIN. Please try again.</Chip>
+          ? <Chip tone="danger" icon="alert" large>{error}</Chip>
           : <span className="caption subtle">PIN is checked automatically after 6 digits</span>}
       </div>
       <div className="keypad">
@@ -72,7 +85,7 @@ export function PinScreen({ portal, pin, onSuccess }) {
           </button>
         ))}
       </div>
-      <span className="caption subtle center">Protected access · {MOSQUE} · Demo PIN {pin}</span>
+      <span className="caption subtle center">Protected access · {MOSQUE}</span>
     </div>
   );
 }

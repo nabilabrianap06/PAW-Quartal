@@ -1,20 +1,16 @@
 import { revalidatePath } from 'next/cache';
-import { DEMO_PIN, STAGES } from '@/lib/data';
+import { STAGES } from '@/lib/data';
+import { validCommitteePin } from '@/lib/committee-pin';
+import { PHOTO_SIGNATURES } from '@/lib/photo-files';
 import { recordStage } from '@/lib/repository';
 
-const MAX_PHOTO_SIZE = 5 * 1024 * 1024;
-const SIGNATURES = {
-  'image/jpeg': bytes => bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
-  'image/png': bytes => bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')),
-  'image/webp': bytes => bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP',
-};
-
+const MAX_PHOTO_SIZE = 4 * 1024 * 1024;
 export async function POST(request) {
-  if (request.headers.get('x-committee-pin') !== DEMO_PIN.panit) {
+  if (!validCommitteePin(request)) {
     return Response.json({ error: 'Incorrect committee PIN.' }, { status: 403 });
   }
   if (Number(request.headers.get('content-length')) > MAX_PHOTO_SIZE + 16_384) {
-    return Response.json({ error: 'The photo must be under 5 MB.' }, { status: 413 });
+    return Response.json({ error: 'The photo must be under 4 MB.' }, { status: 413 });
   }
 
   const form = await request.formData().catch(() => null);
@@ -27,20 +23,20 @@ export async function POST(request) {
   const file = form.get('photo');
   let photo;
   if (file !== null) {
-    if (!(file instanceof File) || !Object.hasOwn(SIGNATURES, file.type)) {
+    if (!(file instanceof File) || !Object.hasOwn(PHOTO_SIGNATURES, file.type)) {
       return Response.json({ error: 'Choose a JPEG, PNG, or WebP photo.' }, { status: 415 });
     }
     if (file.size > MAX_PHOTO_SIZE) {
-      return Response.json({ error: 'The photo must be under 5 MB.' }, { status: 413 });
+      return Response.json({ error: 'The photo must be under 4 MB.' }, { status: 413 });
     }
     const bytes = Buffer.from(await file.arrayBuffer());
-    if (!SIGNATURES[file.type](bytes)) {
+    if (!PHOTO_SIGNATURES[file.type](bytes)) {
       return Response.json({ error: 'This file does not match the selected photo format.' }, { status: 415 });
     }
     photo = { type: file.type, bytes };
   }
 
-  const result = recordStage(id, stage, photo);
+  const result = await recordStage(id, stage, photo);
   if (result.status === 'unknown') {
     return Response.json({ error: 'Animal not found.' }, { status: 404 });
   }

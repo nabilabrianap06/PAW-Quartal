@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
 import { Alert, Chip, Placeholder } from '../ui';
 import { PinScreen, TopBar } from './shared';
-import { DEMO_PIN, STAGES } from '@/lib/data';
+import { STAGES } from '@/lib/data';
 
 const pad = n => String(n).padStart(2, '0');
 const INITIAL_ANIMAL_ID = 'C-07';
@@ -63,7 +63,7 @@ export default function PanitApp({ animals: initial }) {
     }
   }
 
-  if (step === 'pin') return <PinScreen portal="Field Committee Portal" pin={DEMO_PIN.panit} onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Field Committee Portal" onSuccess={unlock} />;
   if (step === 'select') return (
     <SelectStep animals={animals} animalId={animalId} setAnimalId={(id) => {
       setAnimalId(id);
@@ -185,8 +185,8 @@ function CameraStep({ animal, stage, onCancel, onCaptured }) {
   }, [recording]);
 
   function choosePhoto(blob, name) {
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(blob.type) || blob.size > 5 * 1024 * 1024) {
-      setError('Choose a JPEG, PNG, or WebP photo under 5 MB.');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(blob.type) || blob.size > 4 * 1024 * 1024) {
+      setError('Choose a JPEG, PNG, or WebP photo under 4 MB.');
       return;
     }
     onCaptured({ kind: 'photo', url: URL.createObjectURL(blob), blob, name, mime: blob.type, size: blob.size });
