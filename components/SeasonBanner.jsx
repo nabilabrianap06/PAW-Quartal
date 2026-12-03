@@ -30,7 +30,7 @@ export default function SeasonBanner() {
             <strong>Qurban season is live{date ? ` · ${date}` : ''}</strong>
             <span className="small">Animals are being slaughtered and tracked now. Halal monitoring continues for every slaughterhouse.</span>
           </div>
-          <Link href="#animals" className="btn btn--light">Track animals <Icon name="arrowRight" size={16} /></Link>
+          <a href="#animals" className="btn btn--light">Track animals <Icon name="arrowRight" size={16} /></a>
         </div>
       </div>
     );

@@ -799,3 +799,5 @@ ul, ol { padding: 0; list-style: none; }
   .score-card__kpis, .score-card__trend { width: 100%; }
   .verify__row { flex-direction: column; }
 }
+
+html { scroll-padding-top: 88px; }

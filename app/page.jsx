@@ -33,8 +33,8 @@ export default async function HomePage() {
             <h1 className="display">Every qurban, tracked from arrival to distribution.</h1>
             <p className="lead">Follow each sacrificial animal through 7 processing stages with updates and photos from the field committee.</p>
             <div className="row gap-12 wrap">
-              <Link href="#animals" className="btn btn--primary btn--lg"><Icon name="search" size={20} />Find an animal</Link>
-              <Link href="#about" className="btn btn--secondary btn--lg">How it works</Link>
+              <a href="#animals" className="btn btn--primary btn--lg"><Icon name="search" size={20} />Find an animal</a>
+              <a href="#about" className="btn btn--secondary btn--lg">How it works</a>
             </div>
           </div>
           <StatsBento stats={stats} />
