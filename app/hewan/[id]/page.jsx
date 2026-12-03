@@ -5,7 +5,7 @@ import Footer from '@/components/Footer';
 import Icon from '@/components/Icon';
 import NotifyButton from '@/components/NotifyButton';
 import StageTimeline from '@/components/StageTimeline';
-import { Avatar, Chip, IconTile, Placeholder, stageTone } from '@/components/ui';
+import { Avatar, Chip, IconTile, stageTone } from '@/components/ui';
 import { LOCATIONS, MOSQUE, STAGES } from '@/lib/data';
 import { getAnimal, getAnimals } from '@/lib/repository';
 import { getQurbanHalalCheck } from '@/lib/halal-repository';
@@ -30,8 +30,9 @@ export default async function AnimalDetailPage({ params }) {
   const halal = await getQurbanHalalCheck(a);
 
   const loc = LOCATIONS[a.location];
-  const fileCount = a.media.reduce((s, m) => s + m.items.length, 0);
-  const driveUrl = 'https://drive.google.com/drive/folders/';
+  const photoGroups = a.media.map(group => ({ ...group, items: group.items.filter(item => item.url) }))
+    .filter(group => group.items.length);
+  const photoCount = photoGroups.reduce((count, group) => count + group.items.length, 0);
 
   return (
     <div className="page page--tint">
@@ -71,12 +72,12 @@ export default async function AnimalDetailPage({ params }) {
             <div className="row row--between wrap gap-12">
               <div>
                 <h2 className="h3">Documentation</h2>
-                <p className="muted small">Photos &amp; videos uploaded by the field committee for each completed stage</p>
+                <p className="muted small">Photos uploaded by the field committee</p>
               </div>
-              <a className="link" href={driveUrl} target="_blank" rel="noreferrer">Open Drive folder <Icon name="external" size={16} /></a>
             </div>
             <hr />
-            {a.media.map(m => (
+            {photoGroups.length === 0 && <p className="small muted">No photos have been uploaded yet.</p>}
+            {photoGroups.map(m => (
               <div key={m.stage} className="docs__group">
                 <div className="row gap-10">
                   <span className="num-badge">{m.stage}</span>
@@ -86,19 +87,15 @@ export default async function AnimalDetailPage({ params }) {
                   <span className="caption muted">{m.items.length} {m.items.length === 1 ? 'file' : 'files'}</span>
                 </div>
                 <div className="thumbs">
-                  {m.items.map((it, k) => (
-                    <Placeholder
-                      key={k}
-                      className="thumb"
-                      icon={it.kind === 'video' ? 'play' : 'image'}
-                      iconSize={it.kind === 'video' ? 26 : 22}
-                      label={it.duration ? `${it.label} · ${it.duration}` : it.label}
-                    />
+                  {m.items.map(it => (
+                    <a key={it.url} className="thumb thumb--photo" href={it.url} target="_blank" rel="noreferrer">
+                      <img src={it.url} alt={`${STAGES[m.stage - 1]} photo of animal ${a.id}`} loading="lazy" />
+                    </a>
                   ))}
                 </div>
               </div>
             ))}
-            <span className="caption muted">{fileCount} files in total</span>
+            {photoCount > 0 && <span className="caption muted">{photoCount} {photoCount === 1 ? 'photo' : 'photos'} in total</span>}
           </section>
 
           <aside className="detail__side">
@@ -145,15 +142,10 @@ export default async function AnimalDetailPage({ params }) {
             </section>
 
             <section className="card glass">
-              <h2 className="h3">Location &amp; archive</h2>
+              <h2 className="h3">Location</h2>
               <a className="linkrow" href={loc.maps} target="_blank" rel="noreferrer">
                 <IconTile icon="mapPin" size={40} />
                 <span><strong>Slaughter location</strong><span className="caption muted">Open in Google Maps</span></span>
-                <Icon name="external" size={18} />
-              </a>
-              <a className="linkrow" href={driveUrl} target="_blank" rel="noreferrer">
-                <IconTile icon="folder" size={40} />
-                <span><strong>Documentation archive</strong><span className="caption muted">Open Google Drive folder</span></span>
                 <Icon name="external" size={18} />
               </a>
             </section>

@@ -6,49 +6,88 @@ import { PinScreen, TopBar } from './shared';
 import { DEMO_PIN, STAGES } from '@/lib/data';
 
 const pad = n => String(n).padStart(2, '0');
-const nowWIB = () => { const d = new Date(Date.now() + 7 * 3600e3); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} WIB`; };
+const INITIAL_ANIMAL_ID = 'C-07';
 
 export default function PanitApp({ animals: initial }) {
   const [step, setStep] = useState('pin');
+  const [pin, setPin] = useState('');
   const [animals, setAnimals] = useState(initial);
-  const [animalId, setAnimalId] = useState('C-07');
-  const [stage, setStage] = useState(5);
-  const [media, setMedia] = useState(null); // { url, kind, mime, size, duration }
+  const [animalId, setAnimalId] = useState(INITIAL_ANIMAL_ID);
+  const [stage, setStage] = useState(() => Math.min(STAGES.length, initial.find(a => a.id === INITIAL_ANIMAL_ID).stage + 1));
+  const [media, setMedia] = useState(null);
   const [result, setResult] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const animal = animals.find(a => a.id === animalId);
-  const unlock = useCallback(() => setStep('select'), []);
-  const exit = () => { setStep('pin'); setMedia(null); };
+  const mediaUrl = media?.url;
+  useEffect(() => () => { if (mediaUrl) URL.revokeObjectURL(mediaUrl); }, [mediaUrl]);
+
+  const unlock = useCallback((value) => { setPin(value); setStep('select'); }, []);
+  function exit() {
+    setStep('pin');
+    setPin('');
+    setMedia(null);
+    setError('');
+  }
+
+  function preview(capture) {
+    setMedia(capture);
+    setError('');
+    setStep('preview');
+  }
+
+  async function saveStage() {
+    setSaving(true);
+    setError('');
+    try {
+      const form = new FormData();
+      form.set('animalId', animal.id);
+      form.set('stage', String(stage));
+      if (media?.kind === 'photo') form.set('photo', media.blob, media.name || 'photo.jpg');
+      const response = await fetch('/api/stages', {
+        method: 'POST',
+        headers: { 'x-committee-pin': pin },
+        body: form,
+      });
+      const saved = await response.json();
+      if (!response.ok) throw new Error(saved.error || 'The stage could not be saved. Try again.');
+      setAnimals(list => list.map(a => a.id === saved.animal.id ? saved.animal : a));
+      setResult({ time: saved.time, photoSaved: media?.kind === 'photo' });
+      setMedia(null);
+      setStep('done');
+    } catch (failure) {
+      setError(failure.message || 'The stage could not be saved. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (step === 'pin') return <PinScreen portal="Field Committee Portal" pin={DEMO_PIN.panit} onSuccess={unlock} />;
   if (step === 'select') return (
-    <SelectStep animals={animals} animalId={animalId} setAnimalId={(id) => { setAnimalId(id); const a = animals.find(x => x.id === id); setStage(Math.min(7, a.stage + 1)); }}
-      stage={stage} setStage={setStage} onNext={() => setStep('camera')} onExit={exit} />
+    <SelectStep animals={animals} animalId={animalId} setAnimalId={(id) => {
+      setAnimalId(id);
+      setStage(Math.min(STAGES.length, animals.find(a => a.id === id).stage + 1));
+    }} stage={stage} setStage={setStage} onNext={() => setStep('camera')} onStageOnly={() => preview(null)} onExit={exit} />
   );
   if (step === 'camera') return (
-    <CameraStep animal={animal} stage={stage} onCancel={() => setStep('select')} onCaptured={(m) => { setMedia(m); setStep('preview'); }} />
+    <CameraStep animal={animal} stage={stage} onCancel={() => setStep('select')} onCaptured={preview} />
   );
   if (step === 'preview') return (
-    <PreviewStep animal={animal} stage={stage} media={media}
-      onRetake={() => { if (media?.url?.startsWith('blob:')) URL.revokeObjectURL(media.url); setMedia(null); setStep('camera'); }}
-      onConfirm={() => setStep('upload')} />
-  );
-  if (step === 'upload') return (
-    <UploadStep animal={animal} stage={stage} media={media} onDone={(time) => {
-      setAnimals(list => list.map(a => (a.id === animalId ? { ...a, stage: Math.max(a.stage, stage) } : a)));
-      setResult({ time });
-      setStep('done');
-    }} onExit={exit} />
+    <PreviewStep animal={animal} stage={stage} media={media} saving={saving} error={error}
+      onRetake={() => { setMedia(null); setStep(media ? 'camera' : 'select'); }}
+      onConfirm={saveStage} />
   );
   return (
-    <DoneStep animal={animal} stage={stage} media={media} time={result?.time} onExit={exit}
-      onAnother={() => { setMedia(null); setStage(s => Math.min(7, s + 1)); setStep('select'); }}
-      onList={() => { setMedia(null); setStep('select'); }} />
+    <DoneStep animal={animal} result={result} onExit={exit} onList={() => {
+      setStage(Math.min(STAGES.length, animal.stage + 1));
+      setStep('select');
+    }} />
   );
 }
 
 // ---------------- P3 choose animal & stage ----------------
-function SelectStep({ animals, animalId, setAnimalId, stage, setStage, onNext, onExit }) {
+function SelectStep({ animals, animalId, setAnimalId, stage, setStage, onNext, onStageOnly, onExit }) {
   const [q, setQ] = useState('');
   const current = animals.find(a => a.id === animalId);
   const list = animals
@@ -98,7 +137,8 @@ function SelectStep({ animals, animalId, setAnimalId, stage, setStage, onNext, o
           </div>
         </div>
         <span className="spacer" />
-        <button className="btn btn--primary btn--lg btn--block" onClick={onNext}><Icon name="camera" size={20} />Open camera</button>
+        <button className="btn btn--primary btn--lg btn--block" onClick={onNext}><Icon name="camera" size={20} />Add documentation</button>
+        <button className="btn btn--ghost btn--block" onClick={onStageOnly}>Continue without photo</button>
       </div>
     </div>
   );
@@ -107,6 +147,7 @@ function SelectStep({ animals, animalId, setAnimalId, stage, setStage, onNext, o
 // ---------------- P4 camera (US-08) ----------------
 function CameraStep({ animal, stage, onCancel, onCaptured }) {
   const videoRef = useRef(null);
+  const fileInput = useRef(null);
   const streamRef = useRef(null);
   const recRef = useRef(null);
   const chunks = useRef([]);
@@ -116,6 +157,7 @@ function CameraStep({ animal, stage, onCancel, onCaptured }) {
   const [status, setStatus] = useState('starting'); // starting | live | unavailable
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -142,32 +184,54 @@ function CameraStep({ animal, stage, onCancel, onCaptured }) {
     return () => clearInterval(id);
   }, [recording]);
 
+  function choosePhoto(blob, name) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(blob.type) || blob.size > 5 * 1024 * 1024) {
+      setError('Choose a JPEG, PNG, or WebP photo under 5 MB.');
+      return;
+    }
+    onCaptured({ kind: 'photo', url: URL.createObjectURL(blob), blob, name, mime: blob.type, size: blob.size });
+  }
+
   function takePhoto() {
     const v = videoRef.current;
-    if (status !== 'live' || !v?.videoWidth) { onCaptured({ kind: 'photo', demo: true, mime: 'image/jpeg', size: 0 }); return; }
+    if (status !== 'live' || !v?.videoWidth) { setError('Camera is unavailable. Choose a photo from your device.'); return; }
     const c = document.createElement('canvas');
     c.width = v.videoWidth; c.height = v.videoHeight;
     c.getContext('2d').drawImage(v, 0, 0);
-    c.toBlob(b => onCaptured({ kind: 'photo', url: URL.createObjectURL(b), mime: b.type, size: b.size }), 'image/jpeg', 0.9);
+    c.toBlob(blob => {
+      if (blob) choosePhoto(blob, 'camera.jpg');
+      else setError('Could not capture the photo. Try again or choose a file.');
+    }, 'image/jpeg', 0.9);
   }
 
   function toggleRecord() {
     if (status !== 'live' || typeof MediaRecorder === 'undefined') {
-      onCaptured({ kind: 'video', demo: true, mime: 'video/webm', size: 18.4 * 1024 * 1024, duration: 24 });
+      setError('Video recording is unavailable on this device. You can choose a photo instead.');
       return;
     }
     if (!recording) {
       chunks.current = [];
-      const rec = new MediaRecorder(streamRef.current);
+      let rec;
+      try {
+        rec = new MediaRecorder(streamRef.current);
+      } catch {
+        setError('Could not start recording. You can choose a photo instead.');
+        return;
+      }
       rec.ondataavailable = e => e.data.size && chunks.current.push(e.data);
       rec.onstop = () => {
         const blob = new Blob(chunks.current, { type: rec.mimeType || 'video/webm' });
         onCaptured({ kind: 'video', url: URL.createObjectURL(blob), mime: blob.type, size: blob.size, duration: Math.round((Date.now() - startedAt.current) / 1000) });
       };
+      try {
+        rec.start();
+      } catch {
+        setError('Could not start recording. You can choose a photo instead.');
+        return;
+      }
       recRef.current = rec;
       startedAt.current = Date.now();
       setElapsed(0);
-      rec.start();
       setRecording(true);
     } else {
       recRef.current?.stop();
@@ -190,10 +254,17 @@ function CameraStep({ animal, stage, onCancel, onCaptured }) {
         <video ref={videoRef} playsInline muted className={status === 'live' ? '' : 'is-hidden'} />
         {status !== 'live' && (
           <Placeholder dark icon="camera" iconSize={32} className="camera__ph"
-            label={status === 'starting' ? 'Requesting camera permission…' : 'Camera unavailable — the shutter creates a demo capture'} />
+            label={status === 'starting' ? 'Requesting camera permission…' : 'Camera unavailable. You can choose a photo from your device.'} />
         )}
       </div>
       <div className="camera__controls">
+        {error && <Alert tone="danger" title="Media unavailable">{error}</Alert>}
+        <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => {
+          const [file] = event.target.files;
+          if (file) choosePhoto(file, file.name);
+          event.target.value = '';
+        }} />
+        <button type="button" className="btn btn--light" disabled={recording} onClick={() => fileInput.current.click()}>Choose photo from device</button>
         <div className="seg-toggle">
           {['photo', 'video'].map(m => (
             <button key={m} className={mode === m ? 'is-on' : ''} onClick={() => !recording && setMode(m)}>{m === 'photo' ? 'Photo' : 'Video'}</button>
@@ -201,7 +272,7 @@ function CameraStep({ animal, stage, onCancel, onCaptured }) {
         </div>
         <div className="row row--between camera__row">
           <span style={{ width: 48 }} />
-          <button className={`shutter ${mode === 'video' ? 'is-video' : ''} ${recording ? 'is-rec' : ''}`} onClick={mode === 'photo' ? takePhoto : toggleRecord}
+          <button className={`shutter ${mode === 'video' ? 'is-video' : ''} ${recording ? 'is-rec' : ''}`} onClick={mode === 'photo' ? takePhoto : toggleRecord} disabled={status !== 'live'}
             aria-label={mode === 'photo' ? 'Take photo' : recording ? 'Stop recording' : 'Start recording'}><i /></button>
           <button className="round round--lg" onClick={() => setFacing(f => (f === 'environment' ? 'user' : 'environment'))} aria-label="Switch camera"><Icon name="switchCam" size={20} /></button>
         </div>
@@ -214,103 +285,52 @@ function CameraStep({ animal, stage, onCancel, onCaptured }) {
 function fmtSize(b) { return b ? (b > 1024 * 1024 ? (b / 1024 / 1024).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB') : '—'; }
 function extOf(mime) { return (mime || '').split('/')[1]?.split(';')[0]?.toUpperCase() || 'FILE'; }
 
-function PreviewStep({ animal, stage, media, onRetake, onConfirm }) {
-  const isVideo = media.kind === 'video';
-  const needsTranscode = isVideo && !/mp4/i.test(media.mime);
+function PreviewStep({ animal, stage, media, saving, error, onRetake, onConfirm }) {
+  const isVideo = media?.kind === 'video';
   return (
     <div className="phone phone--dark preview">
       <div className="camera__top">
-        <strong>Preview</strong>
-        <Chip tone="dark" icon={isVideo ? 'video' : 'image'}>{isVideo ? `Video · ${pad(Math.floor((media.duration || 0) / 60))}:${pad((media.duration || 0) % 60)}` : 'Photo'}</Chip>
+        <strong>Confirm stage</strong>
+        {media && <Chip tone="dark" icon={isVideo ? 'video' : 'image'}>{isVideo ? 'Video preview' : 'Photo'}</Chip>}
       </div>
-      <div className="preview__media">
-        {media.url
-          ? (isVideo ? <video src={media.url} controls playsInline /> : <img src={media.url} alt="Captured photo" />)
-          : <Placeholder dark icon={isVideo ? 'play' : 'image'} iconSize={40} label={isVideo ? 'Recorded video (demo)' : 'Captured photo (demo)'} />}
-      </div>
+      {media && (
+        <div className="preview__media">
+          {isVideo ? <video src={media.url} controls playsInline /> : <img src={media.url} alt="Selected documentation photo" />}
+        </div>
+      )}
       <div className="sheet stack-16">
         <div className="stack-4">
           <h2 className="h3">{animal.id} · Stage {stage} · {STAGES[stage - 1]}</h2>
-          <span className="caption muted">{isVideo ? 'Video' : 'Photo'} · {fmtSize(media.size)} · {extOf(media.mime)}</span>
+          {media && <span className="caption muted">{fmtSize(media.size)} · {extOf(media.mime)}</span>}
         </div>
-        {needsTranscode
-          ? <Alert tone="info" title="Will be converted to MP4">Non-MP4 videos are converted automatically before saving to Google Drive.</Alert>
-          : <Alert tone="info" title="Ready to upload">The file will be saved to the animal’s Drive folder for this stage.</Alert>}
-        <span className="spacer" />
+        {isVideo && <Alert tone="info" title="Video preview only">This demo saves the stage. Choose a photo to attach public documentation.</Alert>}
+        {error && <Alert tone="danger" title="Save failed">{error}</Alert>}
         <div className="row gap-12">
-          <button className="btn btn--secondary btn--lg btn--grow" onClick={onRetake}><Icon name="refresh" size={20} />Retake</button>
-          <button className="btn btn--primary btn--lg btn--grow" onClick={onConfirm}><Icon name="upload" size={20} />Confirm upload</button>
+          <button className="btn btn--secondary btn--lg btn--grow" onClick={onRetake} disabled={saving}>{media ? 'Change media' : 'Back'}</button>
+          <button className="btn btn--primary btn--lg btn--grow" onClick={onConfirm} disabled={saving}>
+            <Icon name="check" size={20} />{saving ? 'Saving…' : media?.kind === 'photo' ? 'Save stage & photo' : 'Save stage'}
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-// ---------------- upload progress (simulated) ----------------
-function stepsFor(animal, stage, media) {
-  const isVideo = media.kind === 'video';
-  const folder = `Quartal / ${animal.id} / ${pad(stage)} ${STAGES[stage - 1]}`;
-  return [
-    ['Uploaded to Google Drive', folder],
-    isVideo && !/mp4/i.test(media.mime) ? ['Converted to MP4', `${extOf(media.mime)} → MP4 via FFmpeg`] : null,
-    ['Stage saved in Google Sheets', 'Timestamp recorded'],
-    ['Push notification sent', `To subscribed donors of ${animal.id}`],
-  ].filter(Boolean);
-}
-
-function UploadStep({ animal, stage, media, onDone, onExit }) {
-  const steps = stepsFor(animal, stage, media);
-  const [done, setDone] = useState(0);
-  useEffect(() => {
-    if (done >= steps.length) { const t = setTimeout(() => onDone(nowWIB()), 400); return () => clearTimeout(t); }
-    const t = setTimeout(() => setDone(d => d + 1), 700);
-    return () => clearTimeout(t);
-  }, [done, steps.length, onDone]);
-  return (
-    <div className="phone">
-      <TopBar title="Field Portal" onExit={onExit} />
-      <div className="phone__body stack-24 center-x">
-        <span className="spinner" aria-hidden="true" />
-        <div className="stack-6 center">
-          <h1 className="h2">Uploading…</h1>
-          <p className="small muted">Keep this page open until all steps are done.</p>
-        </div>
-        <Checklist steps={steps} done={done} />
-      </div>
-    </div>
-  );
-}
-
-function Checklist({ steps, done }) {
-  return (
-    <div className="card checklist">
-      {steps.map(([t, sub], i) => (
-        <div key={t} className={`check ${i < done ? 'is-done' : i === done ? 'is-active' : ''}`}>
-          <span className="check__dot">{i < done ? <Icon name="check" size={14} /> : null}</span>
-          <div className="stack-2"><strong className="small">{t}</strong><span className="caption muted">{sub}</span></div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ---------------- P6 done ----------------
-function DoneStep({ animal, stage, media, time, onAnother, onList, onExit }) {
-  const steps = stepsFor(animal, stage, media);
+function DoneStep({ animal, result, onList, onExit }) {
   return (
     <div className="phone">
       <TopBar title="Field Portal" onExit={onExit} />
       <div className="phone__body stack-24 center-x">
         <span className="badge-ok"><Icon name="check" size={40} /></span>
         <div className="stack-8 center">
-          <h1 className="h1">Stage updated</h1>
-          <p className="muted">{animal.id} is now at Stage {stage} · {STAGES[stage - 1]}</p>
-          <Chip icon="clock">{time}</Chip>
+          <h1 className="h1">Stage saved</h1>
+          <p className="muted">{animal.id} is at Stage {animal.stage} · {STAGES[animal.stage - 1]}</p>
+          <Chip icon="clock">{result.time} WIB</Chip>
+          {result.photoSaved && <p className="small">The photo is available in public documentation.</p>}
         </div>
-        <Checklist steps={steps} done={steps.length} />
         <span className="spacer" />
         <div className="stack-10 w-full">
-          <button className="btn btn--primary btn--lg btn--block" onClick={onAnother} disabled={stage >= 7}><Icon name="camera" size={20} />Record another stage</button>
+          <a className="btn btn--primary btn--lg btn--block" href={`/hewan/${animal.id}`} target="_blank" rel="noreferrer">View public tracking</a>
           <button className="btn btn--ghost btn--block" onClick={onList}>Back to animal list</button>
         </div>
       </div>

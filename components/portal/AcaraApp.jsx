@@ -4,21 +4,14 @@ import Icon from '../Icon';
 import { Chip } from '../ui';
 import { PinScreen, TopBar } from './shared';
 import { DEMO_PIN } from '@/lib/data';
-import { fmtDayTimeWIB, fmtTimeWIB, fmtWeekWIB, isSameWeekWIB, weekRangeWIB } from '@/lib/week';
+import { fmtDayTimeWIB, fmtTimeWIB, fmtWeekWIB } from '@/lib/week';
 
-const KEY = 'quartal.redemptions';
-
-// Redemption log = the "Redemptions" sheet tab in production.
-function loadLog() {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (v) return v;
-  } catch {}
-  // Seed: KPN-0311 already redeemed on Monday of the current week (demo of US-12)
-  const monday = weekRangeWIB().start.getTime() + (11 * 60 + 20) * 60e3;
-  return [{ id: 'KPN-0311', ts: Math.min(monday, Date.now() - 60e3) }];
-}
-function saveLog(log) { try { localStorage.setItem(KEY, JSON.stringify(log)); } catch {} }
+const OUTCOMES = {
+  redeemed: { title: 'Coupon valid', message: 'Meal redeemed and recorded.', label: 'Redeemed', icon: 'check' },
+  used: { title: 'Already used this week', message: 'This coupon has already been redeemed this week.', label: 'Already used', icon: 'x' },
+  unknown: { title: 'Coupon not registered', message: 'Check the code or ask the coordinator to verify the coupon.', label: 'Not registered', icon: 'x' },
+  error: { title: 'Could not verify coupon', message: 'Check the connection and scan or enter the coupon again.', label: 'Try again', icon: 'alert' },
+};
 
 function chime() {
   try {
@@ -38,35 +31,41 @@ function chime() {
 
 export default function AcaraApp() {
   const [step, setStep] = useState('pin');
-  const logRef = useRef([]);
+  const [pin, setPin] = useState('');
   const [recent, setRecent] = useState([]);
   const [result, setResult] = useState(null);
+  const checking = useRef(false);
+  const unlock = useCallback((value) => { setPin(value); setStep('scan'); }, []);
+  const next = useCallback(() => setStep('scan'), []);
 
-  useEffect(() => { logRef.current = loadLog(); }, []);
-  const unlock = useCallback(() => setStep('scan'), []);
-
-  // US-11 + US-12: validate and record, or reject duplicates within the Mon–Sun WIB week
-  const handleCode = useCallback((raw) => {
+  const handleCode = useCallback(async (raw) => {
     const id = raw.trim().toUpperCase();
-    if (!id) return;
-    const now = new Date();
-    const log = logRef.current;
-    const prev = log.find(r => r.id === id && isSameWeekWIB(new Date(r.ts), now));
-    if (prev) {
-      setResult({ ok: false, id, at: new Date(prev.ts) });
-    } else {
-      const next = [...log, { id, ts: now.getTime() }];
-      logRef.current = next; saveLog(next);
-      chime();
-      setResult({ ok: true, id, at: now });
+    if (!id || checking.current) return;
+    checking.current = true;
+    setStep('checking');
+    try {
+      const response = await fetch('/api/coupons/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-committee-pin': pin },
+        body: JSON.stringify({ id }),
+      });
+      if (!response.ok) throw new Error('Could not check coupon');
+      const outcome = await response.json();
+      if (outcome.status === 'redeemed') chime();
+      setResult(outcome);
+      setRecent(previous => [{ ...outcome, checkedAt: Date.now() }, ...previous].slice(0, 5));
+    } catch {
+      setResult({ status: 'error', id });
+    } finally {
+      checking.current = false;
+      setStep('result');
     }
-    setRecent(r => [{ id, at: now, ok: !prev }, ...r].slice(0, 5));
-    setStep('result');
-  }, []);
+  }, [pin]);
 
   if (step === 'pin') return <PinScreen portal="Event & Consumption Scanner" pin={DEMO_PIN.acara} onSuccess={unlock} />;
-  if (step === 'result') return <ResultScreen result={result} onNext={() => setStep('scan')} />;
-  return <ScannerScreen recent={recent} onCode={handleCode} onExit={() => setStep('pin')} />;
+  if (step === 'checking') return <div className="phone"><div className="phone__body center-x"><p role="status">Checking coupon…</p></div></div>;
+  if (step === 'result') return <ResultScreen result={result} onNext={next} />;
+  return <ScannerScreen recent={recent} onCode={handleCode} onExit={() => { setPin(''); setStep('pin'); }} />;
 }
 
 function ScannerScreen({ recent, onCode, onExit }) {
@@ -89,7 +88,7 @@ function ScannerScreen({ recent, onCode, onExit }) {
         timer = setInterval(async () => {
           try {
             const codes = await detector.detect(videoRef.current);
-            if (codes[0]?.rawValue) { clearInterval(timer); onCode(codes[0].rawValue); }
+            if (!cancelled && codes[0]?.rawValue) { clearInterval(timer); onCode(codes[0].rawValue); }
           } catch {}
         }, 400);
       } catch {
@@ -112,25 +111,23 @@ function ScannerScreen({ recent, onCode, onExit }) {
         </div>
       </div>
       <div className="sheet stack-6">
-        {status !== 'live' && (
-          <form className="manual" onSubmit={e => { e.preventDefault(); onCode(manual); setManual(''); }}>
-            <label className="input">
-              <Icon name="qr" size={18} />
-              <input placeholder="Type coupon ID (e.g. KPN-0457)" value={manual} onChange={e => setManual(e.target.value)} />
-            </label>
-            <button className="btn btn--primary" type="submit">Check</button>
-          </form>
-        )}
+        <form className="manual" onSubmit={e => { e.preventDefault(); onCode(manual); }}>
+          <label className="input">
+            <Icon name="qr" size={18} />
+            <input aria-label="Coupon ID" placeholder="Type coupon ID" value={manual} onChange={e => setManual(e.target.value)} maxLength={100} />
+          </label>
+          <button className="btn btn--primary" type="submit" disabled={!manual.trim()}>Check</button>
+        </form>
         <div className="row row--between sheet__head">
           <h2 className="h3">Recent scans</h2>
           <Chip icon="calendar">Week {fmtWeekWIB()}</Chip>
         </div>
-        {recent.length === 0 && <p className="small muted">No scans yet this session. Try <b>KPN-0457</b> (valid) or <b>KPN-0311</b> (already used this week).</p>}
-        {recent.map((r, i) => (
+        {recent.length === 0 && <p className="small muted">No scans yet this session.</p>}
+        {recent.map((entry, i) => (
           <div key={i} className="scanrow">
-            <span className={`tile tile--round tile--${r.ok ? 'success' : 'danger'}`} style={{ width: 32, height: 32 }}><Icon name={r.ok ? 'check' : 'x'} size={16} /></span>
-            <div className="stack-2 grow"><strong className="small">{r.id}</strong><span className="caption muted">{fmtTimeWIB(r.at)} · today</span></div>
-            <Chip tone={r.ok ? 'success' : 'danger'}>{r.ok ? 'Redeemed' : 'Already used'}</Chip>
+            <span className={`tile tile--round tile--${entry.status === 'redeemed' ? 'success' : 'danger'}`} style={{ width: 32, height: 32 }}><Icon name={OUTCOMES[entry.status].icon} size={16} /></span>
+            <div className="stack-2 grow"><strong className="small">{entry.id}</strong><span className="caption muted">{fmtTimeWIB(new Date(entry.checkedAt))} WIB</span></div>
+            <Chip tone={entry.status === 'redeemed' ? 'success' : 'danger'}>{OUTCOMES[entry.status].label}</Chip>
           </div>
         ))}
       </div>
@@ -140,31 +137,33 @@ function ScannerScreen({ recent, onCode, onExit }) {
 
 function ResultScreen({ result, onNext }) {
   const [left, setLeft] = useState(3);
+  const retry = result.status === 'error';
   useEffect(() => {
+    if (retry) return;
     if (left <= 0) { onNext(); return; }
     const t = setTimeout(() => setLeft(l => l - 1), 1000);
     return () => clearTimeout(t);
-  }, [left, onNext]);
-  const ok = result.ok;
+  }, [left, onNext, retry]);
+
+  const ok = result.status === 'redeemed';
+  const outcome = OUTCOMES[result.status];
   return (
     <div className={`phone result result--${ok ? 'ok' : 'bad'}`}>
       <div className="phone__body stack-24 center-x">
-        <span className="result__icon"><Icon name={ok ? 'check' : 'x'} size={52} /></span>
-        <div className="stack-8 center">
-          <h1 className="h1">{ok ? 'Coupon valid' : 'Already used this week'}</h1>
-          <p>{ok ? 'Meal redeemed — entry saved to Google Sheets.' : 'This QR code has already been used this week.'}</p>
+        <span className="result__icon"><Icon name={outcome.icon} size={52} /></span>
+        <div className="stack-8 center" role="status">
+          <h1 className="h1">{outcome.title}</h1>
+          <p>{outcome.message}</p>
         </div>
         <dl className="card result__card dl">
           <div><dt>Coupon ID</dt><dd>{result.id}</dd></div>
-          <div><dt>{ok ? 'Redeemed at' : 'First redeemed'}</dt><dd>{fmtDayTimeWIB(result.at)}</dd></div>
+          {result.at !== undefined && <div><dt>{ok ? 'Redeemed at' : 'First redeemed'}</dt><dd>{fmtDayTimeWIB(new Date(result.at))}</dd></div>}
           <div><dt>Week (Mon–Sun, WIB)</dt><dd>{fmtWeekWIB()}</dd></div>
-          <div><dt>Result</dt><dd>{ok ? 'New entry recorded' : 'Rejected · no entry added'}</dd></div>
         </dl>
-        <span className="pill-note"><Icon name={ok ? 'volume' : 'bellOff'} size={16} />{ok ? 'Success chime played' : 'No chime · not counted'}</span>
         <span className="spacer" />
         <div className="stack-10 w-full center">
-          <button className="btn btn--light btn--lg btn--block" onClick={onNext}><Icon name="scan" size={20} />Scan next coupon</button>
-          <span className="caption">Scanner resumes automatically in {left}s</span>
+          <button className="btn btn--light btn--lg btn--block" onClick={onNext}><Icon name="scan" size={20} />{retry ? 'Try again' : 'Scan next coupon'}</button>
+          {!retry && <span className="caption">Scanner resumes automatically in {left}s</span>}
         </div>
       </div>
     </div>

@@ -13,7 +13,7 @@ export const revalidate = 60; // ISR: refresh data at most every 60 s (US-02)
 
 const FEATURES = [
   ['activity', 'Live 7-stage tracking', 'Arrival to Completed, each stage time-stamped.'],
-  ['camera', 'Documented evidence', 'Photos and videos for every completed stage.'],
+  ['camera', 'Documented evidence', 'Photos added by the field committee.'],
   ['bell', 'Instant notifications', 'Get a browser push when your animal moves on.'],
   ['shield', 'Halal check on every slaughter', 'The same 10-point checklist our Halal Monitor uses for slaughterhouses all year.'],
 ];
@@ -31,7 +31,7 @@ export default async function HomePage() {
           <div className="hero__text">
             <Chip tone="success" dot large>Live · {EVENT} · {MOSQUE}</Chip>
             <h1 className="display">Every qurban, tracked from arrival to distribution.</h1>
-            <p className="lead">Follow each sacrificial animal through 7 processing stages in real time, with photo and video evidence uploaded by the field committee at every step.</p>
+            <p className="lead">Follow each sacrificial animal through 7 processing stages with updates and photos from the field committee.</p>
             <div className="row gap-12 wrap">
               <Link href="#animals" className="btn btn--primary btn--lg"><Icon name="search" size={20} />Find an animal</Link>
               <Link href="#about" className="btn btn--secondary btn--lg">How it works</Link>

@@ -27,7 +27,7 @@ export function PinScreen({ portal, pin, onSuccess }) {
 
   useEffect(() => {
     if (value.length !== 6) return;
-    if (value === pin) { const t = setTimeout(onSuccess, 150); return () => clearTimeout(t); }
+    if (value === pin) { const t = setTimeout(() => onSuccess(value), 150); return () => clearTimeout(t); }
     setError(true);
     const t = setTimeout(() => setValue(''), 700);
     return () => clearTimeout(t);

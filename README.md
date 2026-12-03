@@ -1,6 +1,6 @@
 # Quartal: Qurban Digital + Halal Monitor
 
-This is the front-end of **Quartal**, a live qurban tracking web app for Masjid Al-Mustadam. Outside the qurban season it becomes a **halal slaughterhouse monitoring system**. It's built with Next.js 16 (App Router), React 19 and plain CSS, and has no other dependencies. It implements the Hi-fi design from the Figma file.
+This is a local demo of **Quartal**, a live qurban tracking web app for Masjid Al-Mustadam. Outside the qurban season it becomes a **halal slaughterhouse monitoring system**. It's built with Next.js 16 (App Router), React 19 and plain CSS. It implements the Hi-fi design from the Figma file.
 
 The home page switches modes by the Hijri date. During 1–13 Dhul Hijjah it runs qurban tracking; the rest of the year it points to the Halal Monitor. Add `?season=qurban`, `?season=prep` or `?season=halal` to the home URL to preview a mode. The full feature and UI/UX write-up is in [`docs/halal-monitor.md`](docs/halal-monitor.md).
 
@@ -20,32 +20,32 @@ Every qurban animal page (`/hewan/[id]`) now also has a **Halal slaughter check*
 | Route | What it does |
 |---|---|
 | `/` | Live dashboard with count-up stats, search and filters (ID, donor name, type, stage, location), animal cards and the About section |
-| `/hewan/[id]` | Animal detail: 7-stage timeline, documentation gallery, live vs carcass weight, shohibul list, Maps/Drive links and the "Notify me" button (guest / default / subscribed states) |
+| `/hewan/[id]` | Animal detail: 7-stage timeline, photo gallery, live vs carcass weight, shohibul list, and Maps links and the "Notify me" button (guest / default / subscribed states) |
 | `/register` | Sign-up form with email-format, password-strength and duplicate-email checks |
 | `/verify-email` | 6-digit code entry: paste support, 10-minute countdown, resend |
 | `/login` | Log in, with "incorrect credentials" and "unverified account" errors |
 | `/dashboard` | The donor's followed animals |
-| `/panit` | Field committee portal: PIN, choose animal and stage, in-browser camera (photo or video), preview with Retake / Confirm upload, then the upload steps |
-| `/acara` | Event scanner: PIN, then continuous QR scanning (`BarcodeDetector`) with a manual-entry fallback. It plays a chime on success and rejects a coupon already used in the current Mon–Sun week (WIB) |
+| `/panit` | Field committee portal: PIN, choose an animal and stage, preview and save the update with an optional camera or device photo |
+| `/acara` | Event scanner: PIN, then continuous QR scanning (`BarcodeDetector`) with a manual-entry fallback. It validates demo coupon IDs and rejects a second redemption in the current Mon–Sun week (WIB) |
 
-The detail and home pages use `export const revalidate = 60` (ISR), as US-02 requires.
+The detail and home pages use 60-second ISR and are invalidated when a stage update is saved.
 
 ## Demo data and credentials
 
-The backend (Google Sheets and Drive, OTP email, Web Push) isn't wired yet. For now:
+The demo stores stage updates, photos, and redemptions in a local SQLite database at `.quartal-data/quartal.sqlite`. Set `QUARTAL_DB_PATH` to use a different file. Google Sheets, Google Drive, OTP email, and Web Push are planned integrations.
 
-- Data comes from `lib/data.js`, read through `lib/repository.js`. Replace those functions with Google Sheets API calls later; the pages won't need to change.
+- The public website starts with demo animals from `lib/data.js` and displays saved stage updates and photos after reload.
 - Accounts, the login session and followed animals live in `localStorage` (`lib/session.js`).
   - **Demo donor account:** `ahmad.fauzi@gmail.com` / `quartal123`.
   - Any 6-digit code verifies a new account.
 - **Committee PIN** for `/panit`, `/acara` and `/halal/inspeksi`: `123456` (in `lib/data.js`).
 - Halal Monitor data comes from `lib/halal-data.js` through `lib/halal-repository.js`. Every slaughterhouse, person and certificate number there is **fictional**. Batches for the last 30 days are generated deterministically for each site and date, and each site has its own story: one is suspended after a critical stunning failure, one has an open segregation finding, one has a certificate expiring soon, and one is still pending certification.
 - Inspections submitted from `/halal/inspeksi` are saved in `localStorage`, and their public `/halal/batch/<code>` page works on the same browser.
-- Coupon redemptions are stored in `localStorage`.
-  - `KPN-0311` is pre-seeded as already used this week.
-  - Any other ID, such as `KPN-0457`, is valid the first time.
+- `KPN-0311` is the already-used example each week. `KPN-0457`, `KPN-0458`, and `KPN-0459` can each be redeemed once per week. Other IDs are rejected.
 
 ## Run locally
+
+Use Node.js 22.13 or later for built-in SQLite support.
 
 ```bash
 npm install
@@ -55,6 +55,8 @@ npm run dev      # http://localhost:3000
 The camera and scanner need HTTPS or `localhost`.
 
 ## Deploy to Vercel
+
+The SQLite demo expects a persistent, writable local disk. Connect persistent hosted storage before using these write flows on Vercel.
 
 ### Option A: GitHub + Vercel dashboard (recommended)
 
