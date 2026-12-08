@@ -239,7 +239,7 @@ ul, ol { padding: 0; list-style: none; }
 /* ==========================================================
    Home
    ========================================================== */
-#qurban-locations { scroll-margin-top: 96px; }
+#qurban-locations, #evidence { scroll-margin-top: 96px; }
 .qurban-info { display: grid; gap: 18px; max-width: 820px; }
 .qurban-info ol { margin: 0; padding-inline-start: 22px; }
 .qurban-info li + li { margin-top: 6px; }

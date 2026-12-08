@@ -25,6 +25,7 @@ export default async function RphPage({ params }) {
   const r = await getSlaughterhouse(id);
   if (!r) notFound();
   const [batches, findings] = await Promise.all([getBatches({ rphId: r.id }), getFindings({ rphId: r.id })]);
+  const documentedBatch = batches.find(batch => batch.evidence.demoGroups);
   const open = findings.filter(f => f.status === 'open');
   const closed = findings.filter(f => f.status === 'closed').slice(0, 4);
   const unit = r.kind === 'poultry' ? 'birds' : 'animals';
@@ -50,6 +51,11 @@ export default async function RphPage({ params }) {
               <Chip>{r.owner}</Chip>
             </div>
             <h1 className="display">{r.name}</h1>
+            {documentedBatch && (
+              <Link className="link small" href={`/halal/batch/${documentedBatch.code}#evidence`}>
+                View batch with demo photos <Icon name="arrowRight" size={16} />
+              </Link>
+            )}
             <span className="meta lg"><Icon name="mapPin" size={16} />{r.city}, {r.province} · {r.capacity}</span>
           </div>
           <Link href={`/halal/inspeksi?rph=${r.id}`} className="btn btn--primary btn--lg"><Icon name="clipboard" size={20} />Inspect a batch</Link>

@@ -77,20 +77,41 @@ export default function BatchView({ batch: b, rph, local }) {
             </section>
           )}
 
-          <section className="card glass">
+          <section id="evidence" className="card glass">
             <div className="row row--between">
               <h2 className="h3">Evidence</h2>
               <span className="caption muted">{b.evidence.photos} photos{b.evidence.videos ? ` · ${b.evidence.videos} video` : ''}</span>
             </div>
-            <div className="thumbs thumbs--sm">
-              {b.evidence.paths ? b.evidence.paths.map((path, i) => (
-                <a key={path} className="thumb thumb--photo" href={path} target="_blank" rel="noreferrer">
-                  <img src={path} alt={`Demo inspection evidence ${i + 1}`} loading="lazy" />
-                </a>
-              )) : Array.from({ length: Math.min(4, b.evidence.photos + b.evidence.videos) }, (_, i) => (
-                <Placeholder key={i} className="thumb" icon={i === 0 && b.evidence.videos ? 'play' : 'image'} label={['Cut', 'Bleed-out', 'Knife check', 'Label'][i]} />
-              ))}
-            </div>
+            {b.evidence.demoGroups ? (
+              <>
+                <p className="caption muted">AI-generated demo photos illustrate the inspection workflow.</p>
+                {b.evidence.demoGroups.map(group => (
+                  <div key={group.title} className="stack-8">
+                    <h3 className="small">{group.title}</h3>
+                    <div className="thumbs thumbs--sm">
+                      {group.photos.map(photo => (
+                        <figure key={photo.url} className="stack-4">
+                          <a className="thumb thumb--photo" href={photo.url} target="_blank" rel="noreferrer">
+                            <img src={photo.url} alt={photo.label} loading="lazy" />
+                          </a>
+                          <figcaption className="caption muted">{photo.label} · Demo</figcaption>
+                        </figure>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <div className="thumbs thumbs--sm">
+                {b.evidence.paths ? b.evidence.paths.map((path, i) => (
+                  <a key={path} className="thumb thumb--photo" href={path} target="_blank" rel="noreferrer">
+                    <img src={path} alt={`Inspection evidence ${i + 1}`} loading="lazy" />
+                  </a>
+                )) : Array.from({ length: Math.min(4, b.evidence.photos + b.evidence.videos) }, (_, i) => (
+                  <Placeholder key={i} className="thumb" icon={i === 0 && b.evidence.videos ? 'play' : 'image'} label={['Cut', 'Bleed-out', 'Knife check', 'Label'][i]} />
+                ))}
+              </div>
+            )}
           </section>
 
           <section className="card glass">

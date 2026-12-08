@@ -33,6 +33,7 @@ export default async function AnimalDetailPage({ params }) {
   const area = LOCATIONS[a.location];
   const photoGroups = a.media.map(group => ({ ...group, items: group.items.filter(item => item.url) }))
     .filter(group => group.items.length);
+  const hasDemoPhotos = photoGroups.some(group => group.items.some(item => item.demo));
   const photoCount = photoGroups.reduce((count, group) => count + group.items.length, 0);
 
   return (
@@ -74,7 +75,7 @@ export default async function AnimalDetailPage({ params }) {
             <div className="row row--between wrap gap-12">
               <div>
                 <h2 className="h3">Documentation</h2>
-                <p className="muted small">Photos uploaded by the field committee</p>
+                <p className="muted small">Photos by the field committee{hasDemoPhotos ? ' and labeled AI-generated demo images' : ''}</p>
               </div>
             </div>
             <hr />
@@ -94,9 +95,12 @@ export default async function AnimalDetailPage({ params }) {
                 </div>
                 <div className="thumbs">
                   {m.items.map(it => (
-                    <a key={it.url} className="thumb thumb--photo" href={it.url} target="_blank" rel="noreferrer">
-                      <img src={it.url} alt={`${STAGES[m.stage - 1]} photo of animal ${a.id}`} loading="lazy" />
-                    </a>
+                    <figure key={it.url} className="stack-4">
+                      <a className="thumb thumb--photo" href={it.url} target="_blank" rel="noreferrer">
+                        <img src={it.url} alt={it.demo ? it.label : `${STAGES[m.stage - 1]} photo of animal ${a.id}`} loading="lazy" />
+                      </a>
+                      {it.demo && <figcaption className="caption muted">{it.label} · Demo</figcaption>}
+                    </figure>
                   ))}
                 </div>
               </div>
