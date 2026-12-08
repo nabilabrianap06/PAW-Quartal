@@ -4,14 +4,14 @@ import Icon from '../Icon';
 import { Chip, IconTile, Logo } from '../ui';
 import { MOSQUE } from '@/lib/data';
 
-export function TopBar({ title, dark, onExit }) {
+export function TopBar({ title, dark, onExit, locationName = MOSQUE }) {
   return (
     <header className={`mtop ${dark ? 'mtop--dark' : ''}`}>
       <div className="row gap-10">
         <Logo markOnly size={30} onDark={dark} />
         <div className="stack-0">
           <strong className="small">{title}</strong>
-          <span className="caption mtop__sub">{MOSQUE}</span>
+          <span className="caption mtop__sub">{locationName}</span>
         </div>
       </div>
       <button className="mtop__exit" onClick={onExit}><Icon name="logout" size={16} />Exit</button>
@@ -20,7 +20,7 @@ export function TopBar({ title, dark, onExit }) {
 }
 
 // Verify the shared demo PIN on the server before opening a committee portal.
-export function PinScreen({ portal, onSuccess }) {
+export function PinScreen({ portal, onSuccess, locationName = MOSQUE }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
 
@@ -85,7 +85,7 @@ export function PinScreen({ portal, onSuccess }) {
           </button>
         ))}
       </div>
-      <span className="caption subtle center">Protected access · {MOSQUE}</span>
+      <span className="caption subtle center">Protected access · {locationName}</span>
     </div>
   );
 }

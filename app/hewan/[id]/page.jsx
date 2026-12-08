@@ -3,10 +3,10 @@ import { notFound } from 'next/navigation';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import Icon from '@/components/Icon';
-import NotifyButton from '@/components/NotifyButton';
+import FollowButton from '@/components/FollowButton';
 import StageTimeline from '@/components/StageTimeline';
-import { Avatar, Chip, IconTile, stageTone } from '@/components/ui';
-import { LOCATIONS, MOSQUE, STAGES } from '@/lib/data';
+import { Avatar, Chip, IconTile, Placeholder, stageTone } from '@/components/ui';
+import { findQurbanLocation, LOCATIONS, qurbanLocationHref, STAGES } from '@/lib/data';
 import { getAnimal, getAnimals } from '@/lib/repository';
 import { getQurbanHalalCheck } from '@/lib/halal-repository';
 import { CheckpointResults } from '@/components/halal/parts';
@@ -29,17 +29,18 @@ export default async function AnimalDetailPage({ params }) {
   if (!a) notFound();
   const halal = await getQurbanHalalCheck(a);
 
-  const loc = LOCATIONS[a.location];
+  const location = findQurbanLocation(a.qurbanLocationId);
+  const area = LOCATIONS[a.location];
   const photoGroups = a.media.map(group => ({ ...group, items: group.items.filter(item => item.url) }))
     .filter(group => group.items.length);
   const photoCount = photoGroups.reduce((count, group) => count + group.items.length, 0);
 
   return (
     <div className="page page--tint">
-      <Navbar active="tracking" />
+      <Navbar active="tracking" location={location} />
       <main className="container detail">
         <nav className="crumbs" aria-label="Breadcrumb">
-          <Link href="/#animals"><Icon name="arrowLeft" size={16} />All animals</Link>
+          <Link href={qurbanLocationHref('/', location, '#animals')}><Icon name="arrowLeft" size={16} />All animals</Link>
           <span>/</span>
           <strong>{a.id}</strong>
         </nav>
@@ -48,13 +49,14 @@ export default async function AnimalDetailPage({ params }) {
           <div className="detail__title">
             <div className="row gap-8 wrap">
               <Chip>{a.type}</Chip>
+              <Chip>Demo data</Chip>
               <Chip tone={stageTone(a.stage)} dot>Stage {a.stage} · {STAGES[a.stage - 1]}</Chip>
               {a.stage < 7 && <Chip tone="success" dot>Live</Chip>}
             </div>
             <h1 className="display">Animal {a.id}</h1>
-            <span className="meta lg"><Icon name="mapPin" size={16} />{loc.label} · {MOSQUE}</span>
+            <span className="meta lg"><Icon name="mapPin" size={16} />{area.label} · {location.name}</span>
           </div>
-          <NotifyButton animalId={a.id} />
+          <FollowButton animalId={a.id} />
         </header>
 
         <section className="card glass timeline-card">
@@ -76,7 +78,11 @@ export default async function AnimalDetailPage({ params }) {
               </div>
             </div>
             <hr />
-            {photoGroups.length === 0 && <p className="small muted">No photos have been uploaded yet.</p>}
+            {photoGroups.length === 0 && (
+              location.code
+                ? <Placeholder className="thumb" label="Demo photo placeholder" />
+                : <p className="small muted">No photos have been uploaded yet.</p>
+            )}
             {photoGroups.map(m => (
               <div key={m.stage} className="docs__group">
                 <div className="row gap-10">
@@ -118,11 +124,13 @@ export default async function AnimalDetailPage({ params }) {
             <section className="card glass">
               <div className="row row--between">
                 <h2 className="h3">Halal slaughter check</h2>
-                {halal ? <Chip tone="success" icon="shield">Verified</Chip> : <Chip icon="clock">Pending</Chip>}
+                {halal ? <Chip tone="success" icon="shield">{location.code ? 'Demo check' : 'Verified'}</Chip> : <Chip icon="clock">Pending</Chip>}
               </div>
               {halal ? (
                 <>
-                  <span className="caption muted">Checked at {halal.time} WIB · slaughtered by {halal.slaughterer.name} (Juleha {halal.slaughterer.juleha})</span>
+                  <span className="caption muted">{location.code
+                      ? `Demo check at ${halal.time} WIB`
+                      : `Checked at ${halal.time} WIB · slaughtered by ${halal.slaughterer.name} (Juleha ${halal.slaughterer.juleha})`}</span>
                   <CheckpointResults results={halal.results} compact />
                 </>
               ) : (
@@ -143,16 +151,20 @@ export default async function AnimalDetailPage({ params }) {
 
             <section className="card glass">
               <h2 className="h3">Location</h2>
-              <a className="linkrow" href={loc.maps} target="_blank" rel="noreferrer">
-                <IconTile icon="mapPin" size={40} />
-                <span><strong>Slaughter location</strong><span className="caption muted">Open in Google Maps</span></span>
-                <Icon name="external" size={18} />
-              </a>
+              {location.code ? (
+                <p className="small muted">{location.name} · Fictional demo location</p>
+              ) : (
+                <a className="linkrow" href={area.maps} target="_blank" rel="noreferrer">
+                  <IconTile icon="mapPin" size={40} />
+                  <span><strong>Slaughter location</strong><span className="caption muted">Open in Google Maps</span></span>
+                  <Icon name="external" size={18} />
+                </a>
+              )}
             </section>
           </aside>
         </div>
       </main>
-      <Footer />
+      <Footer location={location} />
     </div>
   );
 }

@@ -3,19 +3,19 @@ import Link from 'next/link';
 import { useState } from 'react';
 import Icon from './Icon';
 import { Avatar, Logo } from './ui';
-import { MOSQUE } from '@/lib/data';
+import { DEFAULT_QURBAN_LOCATION, qurbanLocationHref } from '@/lib/data';
 import { useSession } from '@/lib/useSession';
 import { clearSession } from '@/lib/session';
 
-export default function Navbar({ active = 'tracking' }) {
+export default function Navbar({ active = 'tracking', location = DEFAULT_QURBAN_LOCATION }) {
   const session = useSession();
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
 
   const links = [
-    { key: 'tracking', href: '/#animals', label: 'Qurban tracking' },
+    { key: 'tracking', href: qurbanLocationHref('/', location, '#animals'), label: 'Qurban tracking' },
     { key: 'halal', href: '/halal', label: 'Halal monitor' },
-    { key: 'about', href: '/#about', label: 'About' },
+    { key: 'about', href: '/about', label: 'About' },
   ];
   if (session) links.push({ key: 'mine', href: '/dashboard', label: 'My animals' });
 
@@ -23,7 +23,7 @@ export default function Navbar({ active = 'tracking' }) {
     <header className="nav">
       <div className="nav__inner container">
         <Link href="/" className="nav__brand" aria-label="Quartal home">
-          <Logo sub={MOSQUE} />
+          <Logo sub="Qurban Digital" />
         </Link>
 
         <nav className={`nav__links ${open ? 'is-open' : ''}`} aria-label="Main">

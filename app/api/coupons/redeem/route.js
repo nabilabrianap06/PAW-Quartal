@@ -1,3 +1,4 @@
+import { DEFAULT_QURBAN_LOCATION, findQurbanLocation } from '@/lib/data';
 import { validCommitteePin } from '@/lib/committee-pin';
 import { redeemCoupon } from '@/lib/coupons';
 
@@ -12,5 +13,8 @@ export async function POST(request) {
     return Response.json({ error: 'Enter a coupon ID up to 100 characters.' }, { status: 400 });
   }
 
-  return Response.json(await redeemCoupon(id));
+  const location = findQurbanLocation(body.location ?? DEFAULT_QURBAN_LOCATION.id);
+  if (!location) return Response.json({ error: 'Select a valid Qurban location.' }, { status: 400 });
+
+  return Response.json(await redeemCoupon(id, location));
 }

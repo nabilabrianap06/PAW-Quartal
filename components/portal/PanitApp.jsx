@@ -8,12 +8,13 @@ import { STAGES } from '@/lib/data';
 const pad = n => String(n).padStart(2, '0');
 const INITIAL_ANIMAL_ID = 'C-07';
 
-export default function PanitApp({ animals: initial }) {
+export default function PanitApp({ animals: initial, location }) {
+  const initialAnimal = initial.find(animal => animal.id === INITIAL_ANIMAL_ID) ?? initial[0];
   const [step, setStep] = useState('pin');
   const [pin, setPin] = useState('');
   const [animals, setAnimals] = useState(initial);
-  const [animalId, setAnimalId] = useState(INITIAL_ANIMAL_ID);
-  const [stage, setStage] = useState(() => Math.min(STAGES.length, initial.find(a => a.id === INITIAL_ANIMAL_ID).stage + 1));
+  const [animalId, setAnimalId] = useState(initialAnimal.id);
+  const [stage, setStage] = useState(() => Math.min(STAGES.length, initialAnimal.stage + 1));
   const [media, setMedia] = useState(null);
   const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -43,6 +44,7 @@ export default function PanitApp({ animals: initial }) {
     try {
       const form = new FormData();
       form.set('animalId', animal.id);
+      form.set('location', location.id);
       form.set('stage', String(stage));
       if (media?.kind === 'photo') form.set('photo', media.blob, media.name || 'photo.jpg');
       const response = await fetch('/api/stages', {
@@ -63,9 +65,9 @@ export default function PanitApp({ animals: initial }) {
     }
   }
 
-  if (step === 'pin') return <PinScreen portal="Field Committee Portal" onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Field Committee Portal" locationName={location.name} onSuccess={unlock} />;
   if (step === 'select') return (
-    <SelectStep animals={animals} animalId={animalId} setAnimalId={(id) => {
+    <SelectStep locationName={location.name} animals={animals} animalId={animalId} setAnimalId={(id) => {
       setAnimalId(id);
       setStage(Math.min(STAGES.length, animals.find(a => a.id === id).stage + 1));
     }} stage={stage} setStage={setStage} onNext={() => setStep('camera')} onStageOnly={() => preview(null)} onExit={exit} />
@@ -79,7 +81,7 @@ export default function PanitApp({ animals: initial }) {
       onConfirm={saveStage} />
   );
   return (
-    <DoneStep animal={animal} result={result} onExit={exit} onList={() => {
+    <DoneStep locationName={location.name} animal={animal} result={result} onExit={exit} onList={() => {
       setStage(Math.min(STAGES.length, animal.stage + 1));
       setStep('select');
     }} />
@@ -87,7 +89,7 @@ export default function PanitApp({ animals: initial }) {
 }
 
 // ---------------- P3 choose animal & stage ----------------
-function SelectStep({ animals, animalId, setAnimalId, stage, setStage, onNext, onStageOnly, onExit }) {
+function SelectStep({ locationName, animals, animalId, setAnimalId, stage, setStage, onNext, onStageOnly, onExit }) {
   const [q, setQ] = useState('');
   const current = animals.find(a => a.id === animalId);
   const list = animals
@@ -97,7 +99,7 @@ function SelectStep({ animals, animalId, setAnimalId, stage, setStage, onNext, o
 
   return (
     <div className="phone">
-      <TopBar title="Field Portal" onExit={onExit} />
+      <TopBar title="Field Portal" locationName={locationName} onExit={onExit} />
       <div className="phone__body stack-18">
         <div className="stack-4">
           <h1 className="h2">Record a stage</h1>
@@ -105,7 +107,7 @@ function SelectStep({ animals, animalId, setAnimalId, stage, setStage, onNext, o
         </div>
         <label className="input input--search">
           <Icon name="search" size={18} />
-          <input placeholder="Search animal ID (e.g. C-07)" value={q} onChange={e => setQ(e.target.value)} />
+          <input placeholder="Search animal ID" aria-label="Search animal ID" value={q} onChange={e => setQ(e.target.value)} />
         </label>
         <div className="stack-8">
           {shown.map(a => (
@@ -316,10 +318,10 @@ function PreviewStep({ animal, stage, media, saving, error, onRetake, onConfirm 
   );
 }
 
-function DoneStep({ animal, result, onList, onExit }) {
+function DoneStep({ locationName, animal, result, onList, onExit }) {
   return (
     <div className="phone">
-      <TopBar title="Field Portal" onExit={onExit} />
+      <TopBar title="Field Portal" locationName={locationName} onExit={onExit} />
       <div className="phone__body stack-24 center-x">
         <span className="badge-ok"><Icon name="check" size={40} /></span>
         <div className="stack-8 center">

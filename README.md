@@ -1,6 +1,8 @@
 # Quartal: Qurban Digital + Halal Monitor
 
-This is a local demo of **Quartal**, a live qurban tracking web app for Masjid Al-Mustadam. Outside the qurban season it becomes a **halal slaughterhouse monitoring system**. It's built with Next.js 16 (App Router), React 19 and plain CSS. It implements the Hi-fi design from the Figma file.
+This is a local demo of **Quartal**, a qurban tracking web app with five demo locations. Outside the qurban season it becomes a **halal slaughterhouse monitoring system**. It's built with Next.js 16 (App Router), React 19 and plain CSS. It implements the Hi-fi design from the Figma file.
+
+Choose a Qurban location on the tracking page, field portal (`/panit`), or coupon scanner (`/acara`). Masjid Al-Mustadam is the default and keeps its existing animal and coupon IDs. The other four locations are fictional, each with three sample animals and three demo coupon codes shown in the scanner. Stage updates, photo uploads, and coupon redemptions are stored using unique IDs for each location.
 
 The home page switches modes by the Hijri date. During 1–13 Dhul Hijjah it runs qurban tracking; the rest of the year it points to the Halal Monitor. Add `?season=qurban`, `?season=prep` or `?season=halal` to the home URL to preview a mode. The full feature and UI/UX write-up is in [`docs/halal-monitor.md`](docs/halal-monitor.md).
 
@@ -19,16 +21,18 @@ Every qurban animal page (`/hewan/[id]`) now also has a **Halal slaughter check*
 
 | Route | What it does |
 |---|---|
-| `/` | Live dashboard with count-up stats, search and filters (ID, donor name, type, stage, location), animal cards and the About section |
-| `/hewan/[id]` | Animal detail: 7-stage timeline, photo gallery, live vs carcass weight, shohibul list, and Maps links and the "Notify me" button (guest / default / subscribed states) |
+| `/` | Live dashboard with count-up stats, search and filters (ID, donor name, type, stage, location), animal cards and links to Halal Monitor, About, and the user guide |
+| `/hewan/[id]` | Animal detail: 7-stage timeline, photo gallery, live vs carcass weight, shohibul list, and Maps links and the Follow animal button |
 | `/register` | Sign-up form with email-format, password-strength and duplicate-email checks |
 | `/verify-email` | 6-digit code entry: paste support, 10-minute countdown, resend |
 | `/login` | Log in, with "incorrect credentials" and "unverified account" errors |
 | `/dashboard` | The donor's followed animals |
+| `/about` | Project overview, team and roles |
+| `/guide` | Short user manual for tracking, the committee portals, and Halal Monitor |
 | `/panit` | Field committee portal: PIN, choose an animal and stage, preview and save the update with an optional camera or device photo |
 | `/acara` | Event scanner: PIN, then continuous QR scanning (`BarcodeDetector`) with a manual-entry fallback. It validates demo coupon IDs and rejects a second redemption in the current Mon–Sun week (WIB) |
 
-The detail and home pages use 60-second ISR and are invalidated when a stage update is saved.
+The home page reads the selected location on each request. Animal details use 60-second ISR and are invalidated when a stage update is saved.
 
 ## Demo data and credentials
 

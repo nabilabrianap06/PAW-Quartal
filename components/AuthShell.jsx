@@ -3,7 +3,7 @@ import Icon from './Icon';
 import { Logo, Placeholder } from './ui';
 import { MOSQUE } from '@/lib/data';
 
-const BENEFITS = ['Follow the animals you sponsor', 'Get notified at every stage change', 'See photo & video evidence per stage'];
+const BENEFITS = ['Follow the animals you sponsor', 'Check their progress from My animals', 'See photos added by the committee'];
 
 export default function AuthShell({ children }) {
   return (

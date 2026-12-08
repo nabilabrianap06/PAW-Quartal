@@ -1,5 +1,5 @@
 import { revalidatePath } from 'next/cache';
-import { STAGES } from '@/lib/data';
+import { DEFAULT_QURBAN_LOCATION, findQurbanLocation, STAGES } from '@/lib/data';
 import { validCommitteePin } from '@/lib/committee-pin';
 import { PHOTO_SIGNATURES } from '@/lib/photo-files';
 import { recordStage } from '@/lib/repository';
@@ -20,6 +20,9 @@ export async function POST(request) {
     return Response.json({ error: 'Select a valid animal and stage.' }, { status: 400 });
   }
 
+  const location = findQurbanLocation(form.get('location') ?? DEFAULT_QURBAN_LOCATION.id);
+  if (!location) return Response.json({ error: 'Select a valid Qurban location.' }, { status: 400 });
+
   const file = form.get('photo');
   let photo;
   if (file !== null) {
@@ -36,7 +39,7 @@ export async function POST(request) {
     photo = { type: file.type, bytes };
   }
 
-  const result = await recordStage(id, stage, photo);
+  const result = await recordStage(id, stage, photo, location.id);
   if (result.status === 'unknown') {
     return Response.json({ error: 'Animal not found.' }, { status: 404 });
   }

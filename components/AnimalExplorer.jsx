@@ -19,7 +19,7 @@ function Select({ label, value, onChange, options }) {
   );
 }
 
-export default function AnimalExplorer({ animals, updatedAt }) {
+export default function AnimalExplorer({ animals, updatedAt, location }) {
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
   const [stage, setStage] = useState('');
@@ -45,7 +45,7 @@ export default function AnimalExplorer({ animals, updatedAt }) {
       <div className="list-head">
         <div>
           <h2 className="h2">All qurban animals</h2>
-          <p className="muted">{animals.length} animals registered at Masjid Al-Mustadam</p>
+          <p className="muted">{animals.length} animals registered at {location.name}</p>
         </div>
         <span className="meta"><Icon name="refresh" size={14} />Last updated {updatedAt} WIB</span>
       </div>
@@ -63,7 +63,7 @@ export default function AnimalExplorer({ animals, updatedAt }) {
         </label>
         <Select label="Type" value={type} onChange={v => { setType(v); setLimit(PAGE); }} options={TYPES.map(t => ({ value: t, label: t }))} />
         <Select label="Stage" value={stage} onChange={v => { setStage(v); setLimit(PAGE); }} options={STAGES.map((s, i) => ({ value: String(i + 1), label: `${i + 1} · ${s}` }))} />
-        <Select label="Location" value={loc} onChange={v => { setLoc(v); setLimit(PAGE); }} options={locations.map(l => ({ value: l, label: l }))} />
+        <Select label="Work area" value={loc} onChange={v => { setLoc(v); setLimit(PAGE); }} options={locations.map(l => ({ value: l, label: l }))} />
         <button className="btn btn--ghost" onClick={reset}><Icon name="refresh" size={18} />Reset</button>
       </div>
 

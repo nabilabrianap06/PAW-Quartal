@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
 import { Chip } from '../ui';
 import { PinScreen, TopBar } from './shared';
+import { demoCouponsFor } from '@/lib/data';
 import { fmtDayTimeWIB, fmtTimeWIB, fmtWeekWIB } from '@/lib/week';
 
 const OUTCOMES = {
@@ -28,7 +29,7 @@ function chime() {
   } catch {}
 }
 
-export default function AcaraApp() {
+export default function AcaraApp({ location }) {
   const [step, setStep] = useState('pin');
   const [pin, setPin] = useState('');
   const [recent, setRecent] = useState([]);
@@ -46,7 +47,7 @@ export default function AcaraApp() {
       const response = await fetch('/api/coupons/redeem', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-committee-pin': pin },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id, location: location.id }),
       });
       if (!response.ok) throw new Error('Could not check coupon');
       const outcome = await response.json();
@@ -59,15 +60,15 @@ export default function AcaraApp() {
       checking.current = false;
       setStep('result');
     }
-  }, [pin]);
+  }, [location.id, pin]);
 
-  if (step === 'pin') return <PinScreen portal="Event & Consumption Scanner" onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Event & Consumption Scanner" locationName={location.name} onSuccess={unlock} />;
   if (step === 'checking') return <div className="phone"><div className="phone__body center-x"><p role="status">Checking coupon…</p></div></div>;
   if (step === 'result') return <ResultScreen result={result} onNext={next} />;
-  return <ScannerScreen recent={recent} onCode={handleCode} onExit={() => { setPin(''); setStep('pin'); }} />;
+  return <ScannerScreen location={location} recent={recent} onCode={handleCode} onExit={() => { setPin(''); setStep('pin'); }} />;
 }
 
-function ScannerScreen({ recent, onCode, onExit }) {
+function ScannerScreen({ location, recent, onCode, onExit }) {
   const videoRef = useRef(null);
   const [status, setStatus] = useState('starting'); // starting | live | manual
   const [manual, setManual] = useState('');
@@ -100,7 +101,7 @@ function ScannerScreen({ recent, onCode, onExit }) {
 
   return (
     <div className="phone phone--dark scanner">
-      <TopBar title="Coupon Scanner" dark onExit={onExit} />
+      <TopBar title="Coupon Scanner" locationName={location.name} dark onExit={onExit} />
       <div className="scanner__view">
         <video ref={videoRef} playsInline muted className={status === 'live' ? '' : 'is-hidden'} />
         <div className="scanner__overlay">
@@ -117,6 +118,7 @@ function ScannerScreen({ recent, onCode, onExit }) {
           </label>
           <button className="btn btn--primary" type="submit" disabled={!manual.trim()}>Check</button>
         </form>
+        <p className="caption muted">Demo codes · {demoCouponsFor(location).join(', ')}</p>
         <div className="row row--between sheet__head">
           <h2 className="h3">Recent scans</h2>
           <Chip icon="calendar">Week {fmtWeekWIB()}</Chip>
