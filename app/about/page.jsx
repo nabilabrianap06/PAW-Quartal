@@ -7,9 +7,38 @@ import { REFERENCES } from '@/lib/data';
 export const metadata = { title: 'About Quartal' };
 
 const TEAM = [
-  { name: 'Arya Raditya Ardana', account: 'Rdiit6', role: 'Frontend and feature development', work: 'Built the public tracking site, committee portals, and Halal Monitor.' },
-  { name: 'Nabil', account: 'nabilabrianap06', role: 'Backend and database integration', work: 'Added persistent stage updates, photos, and coupon redemptions, and integrated Supabase storage for Qurban and halal inspections.' },
-  { name: 'Calvin', account: 'iSaturate', role: 'Frontend fixes', work: 'Fixed scrolling from the tracking button to the animal list.' },
+  {
+    name: 'Arya Raditya Ardana',
+    nim: '24/536660/TK/59543',
+    account: 'Rdiit6',
+    role: 'UI/UX design and frontend development',
+    contributions: [
+      'Designed the original Figma prototype and translated it into the Next.js interface and navigation.',
+      'Built the initial public Qurban tracking site, field committee portal, and event coupon scanner.',
+      'Implemented Halal Monitor after the lecturer encouraged the team to make Quartal useful year-round, turning Calvin’s proposal into a working feature.',
+    ],
+  },
+  {
+    name: 'Nabil Abrian Aryo Prabowo',
+    nim: '24/546496/TK/60770',
+    account: 'nabilabrianap06',
+    role: 'Project concept, backend, and deployment',
+    contributions: [
+      'Proposed the original Quartal concept during topic selection: a way to track Qurban processing and distribution.',
+      'Built the backend for stage updates, photo storage, coupon redemptions, and shared halal inspection records, and connected it to Supabase.',
+      'Deployed Quartal on Vercel, expanded Qurban tracking to five demo locations, and added complete photo galleries to sample Qurban and Halal Monitor records.',
+    ],
+  },
+  {
+    name: 'Calvin',
+    nim: '24/532894/TK/59025',
+    account: 'iSaturate',
+    role: 'Feature ideation and frontend refinement',
+    contributions: [
+      'Proposed Halal Monitor so slaughterhouse inspections and batch verification could be used throughout the year.',
+      'Fixed the Find an animal button so visitors could jump to the animal list.',
+    ],
+  },
 ];
 
 export default function AboutPage() {
@@ -36,9 +65,12 @@ export default function AboutPage() {
                 <Avatar name={member.name} size={44} />
                 <div>
                   <strong>{member.name}</strong>
+                  <span className="small muted">NIM {member.nim}</span>
                   <a className="link small" href={`https://github.com/${member.account}`}>@{member.account}</a>
                   <span>{member.role}</span>
-                  <span className="muted">{member.work}</span>
+                  {member.contributions.map(contribution => (
+                    <span key={contribution} className="muted">{contribution}</span>
+                  ))}
                 </div>
               </li>
             ))}
