@@ -2,13 +2,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
 import { Alert, Chip, Placeholder } from '../ui';
-import { PinScreen, TopBar } from './shared';
+import { PinScreen, PortalRoleGate, TopBar } from './shared';
 import { STAGES } from '@/lib/data';
 
 const pad = n => String(n).padStart(2, '0');
 const INITIAL_ANIMAL_ID = 'C-07';
 
 export default function PanitApp({ animals: initial, location }) {
+  return (
+    <PortalRoleGate requiredRole="panit" portalName="Field Committee Portal">
+      <PanitWorkflow initial={initial} location={location} />
+    </PortalRoleGate>
+  );
+}
+
+function PanitWorkflow({ initial, location }) {
   const initialAnimal = initial.find(animal => animal.id === INITIAL_ANIMAL_ID) ?? initial[0];
   const [step, setStep] = useState('pin');
   const [pin, setPin] = useState('');
@@ -65,7 +73,7 @@ export default function PanitApp({ animals: initial, location }) {
     }
   }
 
-  if (step === 'pin') return <PinScreen portal="Field Committee Portal" locationName={location.name} onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Field Committee Portal" requiredRole="panit" locationName={location.name} onSuccess={unlock} />;
   if (step === 'select') return (
     <SelectStep locationName={location.name} animals={animals} animalId={animalId} setAnimalId={(id) => {
       setAnimalId(id);

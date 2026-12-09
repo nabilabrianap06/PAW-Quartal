@@ -33,10 +33,12 @@ const TEAM = [
     name: 'Calvin',
     nim: '24/532894/TK/59025',
     account: 'iSaturate',
-    role: 'Feature ideation and frontend refinement',
+    role: 'Feature ideation, access control, and frontend development',
     contributions: [
       'Proposed Halal Monitor so slaughterhouse inspections and batch verification could be used throughout the year.',
       'Fixed the Find an animal button so visitors could jump to the animal list.',
+      'Implemented role-based portal gating across committee, inspector, and admin routes, binding halal inspection sign-offs to the logged-in inspector’s verified account.',
+      'Built a 4-attempt, 2-hour PIN brute-force lockout across client and server endpoints and created the PIN-protected Admin Dashboard (/admin) for assigning user roles.',
     ],
   },
 ];
@@ -53,6 +55,7 @@ export default function AboutPage() {
           <h2 className="h2">What you can do</h2>
           <p><strong>Qurban tracking.</strong> Choose one of five demo locations and check an animal’s stage and documentation from arrival to distribution.</p>
           <p><strong>Halal Monitor.</strong> Look up a slaughterhouse or verify a recorded inspection using its batch code or QR link.</p>
+          <p><strong>Role-based portals.</strong> Field committee, event scanner, halal inspector, and admin tools require assigned staff accounts protected by PIN verification and brute-force lockout.</p>
           <p className="muted">The site uses sample records for demonstration. The four locations alongside Masjid Al-Mustadam are fictional.</p>
           <Link href="/guide" className="link">Read the user guide</Link>
         </section>

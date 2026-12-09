@@ -6,7 +6,14 @@ import Icon from './Icon';
 import { Alert, IconTile } from './ui';
 import { DEMO_ACCOUNT } from '@/lib/data';
 import {
-  EMAIL_RE, findAccount, isStrongEnough, passwordStrength, saveAccount, setSession,
+  EMAIL_RE,
+  ROLE_HOME,
+  findAccount,
+  getAccountRole,
+  isStrongEnough,
+  passwordStrength,
+  saveAccount,
+  setSession,
 } from '@/lib/session';
 
 export function Field({ label, icon, error, hint, right, ...input }) {
@@ -45,6 +52,14 @@ function PasswordField(props) {
 
 const PENDING = 'quartal.pendingEmail';
 
+const DEMO_LOGINS = [
+  { label: 'Donor', email: DEMO_ACCOUNT.email, password: DEMO_ACCOUNT.password },
+  { label: 'Inspector', email: 'inspector@quartal.id', password: 'quartal123' },
+  { label: 'Field (Panit)', email: 'panit@quartal.id', password: 'quartal123' },
+  { label: 'Event (Acara)', email: 'acara@quartal.id', password: 'quartal123' },
+  { label: 'Admin', email: 'admin@quartal.id', password: 'quartal123' },
+];
+
 // ---------------- Register (US-04) ----------------
 export function RegisterForm() {
   const router = useRouter();
@@ -67,7 +82,7 @@ export function RegisterForm() {
       setAlert({ tone: 'danger', title: 'This email is already registered.', body: 'Try logging in instead.', action: <Link className="alert__action" href="/login">Log in</Link> });
       return;
     }
-    saveAccount({ name: f.name.trim(), email: f.email.trim(), password: f.password, verified: false });
+    saveAccount({ name: f.name.trim(), email: f.email.trim(), password: f.password, verified: false, role: 'donor' });
     try { sessionStorage.setItem(PENDING, f.email.trim()); } catch {}
     router.push('/verify-email');
   }
@@ -132,10 +147,15 @@ export function VerifyForm() {
     if (left === 0) { setAlert({ tone: 'danger', title: 'This code has expired.', body: 'Codes are valid for 10 minutes. Request a new one.' }); return; }
     if (code.join('').length < 6) { setAlert({ tone: 'danger', title: 'Enter all 6 digits.', body: 'Check the code in your inbox.' }); return; }
     const acc = findAccount(email);
-    if (acc) { saveAccount({ ...acc, verified: true }); setSession({ name: acc.name, email: acc.email, verified: true }); }
-    else setSession({ name: DEMO_ACCOUNT.name, email: DEMO_ACCOUNT.email, verified: true });
-    setAlert({ tone: 'success', title: 'Email verified!', body: 'Your account is active. Redirecting to your dashboard…' });
-    setTimeout(() => router.push('/dashboard'), 900);
+    const role = getAccountRole(acc);
+    if (acc) {
+      saveAccount({ ...acc, verified: true, role });
+      setSession({ name: acc.name, email: acc.email, verified: true, role });
+    } else {
+      setSession({ name: DEMO_ACCOUNT.name, email: DEMO_ACCOUNT.email, verified: true, role: 'donor' });
+    }
+    setAlert({ tone: 'success', title: 'Email verified!', body: 'Your account is active. Redirecting…' });
+    setTimeout(() => router.push(ROLE_HOME[role] || '/dashboard'), 900);
   }
 
   function resend() {
@@ -205,16 +225,18 @@ export function LoginForm() {
       setAlert({ tone: 'warning', title: 'Your email isn’t verified yet.', body: 'Verify your account before logging in.', action: <Link className="alert__action" href="/verify-email">Verify now</Link> });
       return;
     }
-    setSession({ name: acc.name, email: acc.email, verified: true });
+    const role = getAccountRole(acc);
+    setSession({ name: acc.name, email: acc.email, verified: true, role });
     const next = new URLSearchParams(window.location.search).get('next');
-    router.push(next && next.startsWith('/') ? next : '/dashboard');
+    const destination = next && next.startsWith('/') ? next : (ROLE_HOME[role] || '/dashboard');
+    router.push(destination);
   }
 
   return (
     <form onSubmit={submit} noValidate className="stack-24">
       <div className="stack-8">
         <h1 className="h1">Log in</h1>
-        <p className="muted">Welcome back. Log in to follow your qurban animals.</p>
+        <p className="muted">Log in to track your qurban animals or access your assigned portal.</p>
       </div>
       {alert && <Alert tone={alert.tone} title={alert.title} action={alert.action}>{alert.body}</Alert>}
       <div className="stack-16">
@@ -223,9 +245,27 @@ export function LoginForm() {
       </div>
       <button className="btn btn--primary btn--lg btn--block" type="submit">Log in</button>
       <p className="center small muted">Don’t have an account? <Link className="link" href="/register">Register</Link></p>
-      <div className="demo-note">
-        <Icon name="info" size={16} />
-        <span>Demo account: <b>{DEMO_ACCOUNT.email}</b> · <b>{DEMO_ACCOUNT.password}</b></span>
+      <div className="demo-note stack-8">
+        <div className="row gap-8">
+          <Icon name="info" size={16} />
+          <span>Quick-fill demo role accounts (password: <b>quartal123</b>):</span>
+        </div>
+        <div className="chips-select">
+          {DEMO_LOGINS.map(demo => (
+            <button
+              key={demo.email}
+              type="button"
+              className="stage-opt"
+              onClick={() => {
+                setErr({});
+                setAlert(null);
+                setF({ email: demo.email, password: demo.password });
+              }}
+            >
+              {demo.label}
+            </button>
+          ))}
+        </div>
       </div>
     </form>
   );

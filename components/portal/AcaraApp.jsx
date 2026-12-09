@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
 import { Chip } from '../ui';
-import { PinScreen, TopBar } from './shared';
+import { PinScreen, PortalRoleGate, TopBar } from './shared';
 import { demoCouponsFor } from '@/lib/data';
 import { fmtDayTimeWIB, fmtTimeWIB, fmtWeekWIB } from '@/lib/week';
 
@@ -30,6 +30,14 @@ function chime() {
 }
 
 export default function AcaraApp({ location }) {
+  return (
+    <PortalRoleGate requiredRole="acara" portalName="Event & Consumption Scanner">
+      <AcaraWorkflow location={location} />
+    </PortalRoleGate>
+  );
+}
+
+function AcaraWorkflow({ location }) {
   const [step, setStep] = useState('pin');
   const [pin, setPin] = useState('');
   const [recent, setRecent] = useState([]);
@@ -62,7 +70,7 @@ export default function AcaraApp({ location }) {
     }
   }, [location.id, pin]);
 
-  if (step === 'pin') return <PinScreen portal="Event & Consumption Scanner" locationName={location.name} onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Event & Consumption Scanner" requiredRole="acara" locationName={location.name} onSuccess={unlock} />;
   if (step === 'checking') return <div className="phone"><div className="phone__body center-x"><p role="status">Checking coupon…</p></div></div>;
   if (step === 'result') return <ResultScreen result={result} onNext={next} />;
   return <ScannerScreen location={location} recent={recent} onCode={handleCode} onExit={() => { setPin(''); setStep('pin'); }} />;

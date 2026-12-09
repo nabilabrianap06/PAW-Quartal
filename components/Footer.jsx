@@ -6,7 +6,7 @@ const columns = location => [
   ['Explore', [['Qurban tracking', qurbanLocationHref('/', location, '#animals')], ['About', '/about'], ['User guide', '/guide']]],
   ['Account', [['Log in', '/login'], ['Register', '/register'], ['My animals', '/dashboard']]],
   ['Halal monitor', [['Slaughterhouses', '/halal#sites'], ['Verify a batch', '/halal#verify'], ['What we check', '/halal#checklist']]],
-  ['Committee', [['Field portal (/panit)', qurbanLocationHref('/panit', location)], ['Event scanner (/acara)', qurbanLocationHref('/acara', location)], ['Inspector portal', '/halal/inspeksi']]],
+  ['Committee', [['Field portal (/panit)', qurbanLocationHref('/panit', location)], ['Event scanner (/acara)', qurbanLocationHref('/acara', location)], ['Inspector portal', '/halal/inspeksi'], ['Admin dashboard (/admin)', '/admin']]],
 ];
 
 export default function Footer({ location = DEFAULT_QURBAN_LOCATION }) {

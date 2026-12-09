@@ -3,13 +3,27 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '../Icon';
 import { Alert, Chip, IconTile } from '../ui';
-import { PinScreen, TopBar } from './shared';
+import { PinScreen, PortalRoleGate, TopBar } from './shared';
 import { ResultMark } from '../halal/parts';
 import { CHECKPOINTS, SEVERITY, VERDICTS, julehaValid, nowWIB, verdictOf } from '@/lib/halal-data';
 
 // Halal inspector portal (mobile-first, one control point per screen so it
 // can be used with gloves on the slaughter floor).
 export default function InspectorApp({ rphs, recentInspections }) {
+  return (
+    <PortalRoleGate requiredRole="inspector" portalName="Halal Inspector Portal">
+      {(session) => (
+        <InspectorWorkflow
+          rphs={rphs}
+          recentInspections={recentInspections}
+          inspectorName={session.name}
+        />
+      )}
+    </PortalRoleGate>
+  );
+}
+
+function InspectorWorkflow({ rphs, recentInspections, inspectorName }) {
   const [step, setStep] = useState('pin');
   const [pin, setPin] = useState('');
   const [requestId, setRequestId] = useState(null);
@@ -20,7 +34,6 @@ export default function InspectorApp({ rphs, recentInspections }) {
   const [slId, setSlId] = useState(null);
   const [species, setSpecies] = useState(null);
   const [heads, setHeads] = useState(10);
-  const [inspector, setInspector] = useState('');
   const [answers, setAnswers] = useState({}); // id -> { result, note, photos }
   const [index, setIndex] = useState(0);
   const [saved, setSaved] = useState(null);
@@ -40,7 +53,6 @@ export default function InspectorApp({ rphs, recentInspections }) {
     setSlId(rph.slaughterers.find(julehaValid)?.id || rph.slaughterers[0].id);
     setSpecies(rph.species[0]);
     setHeads(rph.kind === 'poultry' ? 1000 : 10);
-    setInspector(rph.inspectors[0]);
   }, [rphId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const unlock = useCallback(value => { setPin(value); setStep('setup'); }, []);
@@ -71,7 +83,14 @@ export default function InspectorApp({ rphs, recentInspections }) {
       return;
     }
     body.set('inspection', JSON.stringify({
-      id: requestId, rphId, species, heads: Number(heads), slaughtererId: slId, inspector, results, notes,
+      id: requestId,
+      rphId,
+      species,
+      heads: Number(heads),
+      slaughtererId: slId,
+      inspector: inspectorName,
+      results,
+      notes,
     }));
     for (const photo of photos) body.append('photo', photo);
     setBusy(true);
@@ -91,12 +110,12 @@ export default function InspectorApp({ rphs, recentInspections }) {
     }
   }
 
-  if (step === 'pin') return <PinScreen portal="Halal Inspector Portal" onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Halal Inspector Portal" requiredRole="inspector" onSuccess={unlock} />;
 
   if (step === 'setup') return (
     <SetupStep rphs={rphs} rph={rph} setRphId={setRphId} slId={slId} setSlId={setSlId}
       species={species} setSpecies={setSpecies} heads={heads} setHeads={setHeads}
-      inspector={inspector} setInspector={setInspector} recent={recent} onStart={start} onExit={exit} />
+      inspectorName={inspectorName} recent={recent} onStart={start} onExit={exit} />
   );
 
   if (step === 'check') return (
@@ -108,7 +127,7 @@ export default function InspectorApp({ rphs, recentInspections }) {
   );
 
   if (step === 'review') return (
-    <ReviewStep rph={rph} sl={sl} species={species} heads={heads} answers={answers}
+    <ReviewStep rph={rph} sl={sl} species={species} heads={heads} inspectorName={inspectorName} answers={answers}
       onEdit={(i) => { setIndex(i); setStep('check'); }} onSubmit={submit} onExit={exit} busy={busy} error={error} />
   );
 
@@ -119,7 +138,7 @@ export default function InspectorApp({ rphs, recentInspections }) {
 }
 
 // ---------------- 1 · batch setup ----------------
-function SetupStep({ rphs, rph, setRphId, slId, setSlId, species, setSpecies, heads, setHeads, inspector, setInspector, recent, onStart, onExit }) {
+function SetupStep({ rphs, rph, setRphId, slId, setSlId, species, setSpecies, heads, setHeads, inspectorName, recent, onStart, onExit }) {
   const sl = rph.slaughterers.find(s => s.id === slId);
   const now = nowWIB();
 
@@ -181,15 +200,13 @@ function SetupStep({ rphs, rph, setRphId, slId, setSlId, species, setSpecies, he
               <button onClick={() => setHeads(h => Number(h) + (rph.kind === 'poultry' ? 100 : 1))} aria-label="Increase"><span aria-hidden="true">+</span></button>
             </span>
           </label>
-          <label className="field grow">
-            <span className="field__label">Inspector</span>
-            <label className="select select--full">
-              <select value={inspector} onChange={e => setInspector(e.target.value)}>
-                {rph.inspectors.map(n => <option key={n}>{n}</option>)}
-              </select>
-              <Icon name="chevronDown" size={18} />
-            </label>
-          </label>
+          <div className="field grow">
+            <span className="field__label">Inspector (Verified account)</span>
+            <div className="input" aria-readonly="true">
+              <Icon name="shield" size={16} />
+              <strong className="small">{inspectorName}</strong>
+            </div>
+          </div>
         </div>
 
         {recent.length > 0 && (
@@ -306,7 +323,7 @@ function CheckStep({ rph, index, answers, setAnswer, onBack, onNext, onExit, exp
 }
 
 // ---------------- 3 · review & submit ----------------
-function ReviewStep({ rph, sl, species, heads, answers, onEdit, onSubmit, onExit, busy, error }) {
+function ReviewStep({ rph, sl, species, heads, inspectorName, answers, onEdit, onSubmit, onExit, busy, error }) {
   const results = useMemo(() => Object.fromEntries(CHECKPOINTS.map(c => [c.id, answers[c.id]?.result || 'pass'])), [answers]);
   const verdict = verdictOf(results);
   const v = VERDICTS[verdict];
@@ -321,7 +338,7 @@ function ReviewStep({ rph, sl, species, heads, answers, onEdit, onSubmit, onExit
         <div className="card checklist">
           <div className="stack-2">
             <strong>{rph.name}</strong>
-            <span className="caption muted">{Number(heads).toLocaleString('en-US')} {species.toLowerCase()} · {sl?.name}</span>
+            <span className="caption muted">{Number(heads).toLocaleString('en-US')} {species.toLowerCase()} · {sl?.name} · Inspector: {inspectorName}</span>
           </div>
           <hr />
           {CHECKPOINTS.map((c, i) => (
@@ -335,7 +352,7 @@ function ReviewStep({ rph, sl, species, heads, answers, onEdit, onSubmit, onExit
             </button>
           ))}
         </div>
-        <span className="caption muted center">Tap any point to change it. Submitting signs the record with your name and the time.</span>
+        <span className="caption muted center">Tap any point to change it. Submitting signs the record as {inspectorName}.</span>
         {error && <Alert tone="danger" title="Inspection could not be saved">{error}</Alert>}
         <button disabled={busy} className={`btn btn--lg btn--block ${verdict === 'rejected' ? 'btn--danger' : 'btn--primary'}`} onClick={onSubmit}>
           <Icon name="upload" size={20} />{busy ? 'Saving inspection…' : verdict === 'rejected' ? 'Submit & hold batch' : 'Submit verdict'}
