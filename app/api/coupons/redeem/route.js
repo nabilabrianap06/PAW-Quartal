@@ -1,11 +1,10 @@
 import { DEFAULT_QURBAN_LOCATION, findQurbanLocation } from '@/lib/data';
-import { validCommitteePin } from '@/lib/committee-pin';
+import { authorizePortal } from '@/lib/server-auth';
 import { redeemCoupon } from '@/lib/coupons';
 
 export async function POST(request) {
-  if (!validCommitteePin(request)) {
-    return Response.json({ error: 'Incorrect committee PIN.' }, { status: 403 });
-  }
+  const { response } = await authorizePortal(request, ['acara']);
+  if (response) return response;
 
   const body = await request.json().catch(() => null);
   const id = typeof body?.id === 'string' ? body.id.trim().toUpperCase() : '';

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import QRCode from 'qrcode';
-import { validCommitteePin } from '@/lib/committee-pin';
+import { authorizePortal } from '@/lib/server-auth';
 import { batchCode, CHECKPOINTS, julehaValid, nowWIB, SLAUGHTERHOUSES, verdictOf } from '@/lib/halal-data';
 import { saveInspection } from '@/lib/inspection-repository';
 import { PHOTO_SIGNATURES } from '@/lib/photo-files';
@@ -11,7 +11,8 @@ const MAX_PHOTOS = 10;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export async function POST(request) {
-  if (!validCommitteePin(request)) return Response.json({ error: 'Incorrect committee PIN.' }, { status: 403 });
+  const { session, response } = await authorizePortal(request, ['inspector']);
+  if (response) return response;
   if (Number(request.headers.get('content-length')) > MAX_PHOTO_BYTES + 65_536) {
     return Response.json({ error: 'Keep total evidence photos under 3.5 MB.' }, { status: 413 });
   }
@@ -23,7 +24,7 @@ export async function POST(request) {
   const rph = SLAUGHTERHOUSES.find(site => site.id === draft?.rphId && !site.suspended);
   const slaughterer = rph?.slaughterers.find(person => person.id === draft.slaughtererId);
   if (!rph || !slaughterer || typeof draft.id !== 'string' || !UUID.test(draft.id)
-    || !rph.species.includes(draft.species) || !rph.inspectors.includes(draft.inspector)
+    || !rph.species.includes(draft.species) || !rph.inspectors.includes(session.name)
     || !Number.isInteger(draft.heads) || draft.heads <= 0 || draft.heads > 100_000) {
     return Response.json({ error: 'Check the site, slaughterer, species, inspector and batch size.' }, { status: 400 });
   }
@@ -67,7 +68,7 @@ export async function POST(request) {
   const prefix = batchCode(rph.code, iso, '').slice(0, -1);
   const batch = await saveInspection(draft.id, prefix, {
     rphId: rph.id, date: iso, time, species: draft.species, heads: draft.heads,
-    slaughtererId: slaughterer.id, inspector: draft.inspector, results, notes,
+    slaughtererId: slaughterer.id, inspector: session.name, results, notes,
     verdict: verdictOf(results),
     evidence: { photos: photos.length, videos: 0, paths: photos.map(photo => `/api/photos/${photo.id}`) },
   }, photos);

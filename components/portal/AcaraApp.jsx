@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
 import { Chip } from '../ui';
-import { PinScreen, PortalRoleGate, TopBar } from './shared';
+import { PinScreen, PortalRoleGate, TopBar, lockPortal } from './shared';
 import { demoCouponsFor } from '@/lib/data';
+import { notifySessionChange } from '@/lib/session';
 import { fmtDayTimeWIB, fmtTimeWIB, fmtWeekWIB } from '@/lib/week';
 
 const OUTCOMES = {
@@ -39,11 +40,10 @@ export default function AcaraApp({ location }) {
 
 function AcaraWorkflow({ location }) {
   const [step, setStep] = useState('pin');
-  const [pin, setPin] = useState('');
   const [recent, setRecent] = useState([]);
   const [result, setResult] = useState(null);
   const checking = useRef(false);
-  const unlock = useCallback((value) => { setPin(value); setStep('scan'); }, []);
+  const unlock = useCallback(() => setStep('scan'), []);
   const next = useCallback(() => setStep('scan'), []);
 
   const handleCode = useCallback(async (raw) => {
@@ -54,26 +54,34 @@ function AcaraWorkflow({ location }) {
     try {
       const response = await fetch('/api/coupons/redeem', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-committee-pin': pin },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, location: location.id }),
       });
+      if (response.status === 401 || response.status === 403) {
+        notifySessionChange();
+        setStep('pin');
+        return;
+      }
       if (!response.ok) throw new Error('Could not check coupon');
       const outcome = await response.json();
       if (outcome.status === 'redeemed') chime();
       setResult(outcome);
       setRecent(previous => [{ ...outcome, checkedAt: Date.now() }, ...previous].slice(0, 5));
+      setStep('result');
     } catch {
       setResult({ status: 'error', id });
+      setStep('result');
     } finally {
       checking.current = false;
-      setStep('result');
     }
-  }, [location.id, pin]);
+  }, [location.id]);
 
-  if (step === 'pin') return <PinScreen portal="Event & Consumption Scanner" requiredRole="acara" locationName={location.name} onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Event & Consumption Scanner" locationName={location.name} onSuccess={unlock} />;
   if (step === 'checking') return <div className="phone"><div className="phone__body center-x"><p role="status">Checking coupon…</p></div></div>;
   if (step === 'result') return <ResultScreen result={result} onNext={next} />;
-  return <ScannerScreen location={location} recent={recent} onCode={handleCode} onExit={() => { setPin(''); setStep('pin'); }} />;
+  return <ScannerScreen location={location} recent={recent} onCode={handleCode} onExit={async () => {
+    if (await lockPortal()) setStep('pin');
+  }} />;
 }
 
 function ScannerScreen({ location, recent, onCode, onExit }) {

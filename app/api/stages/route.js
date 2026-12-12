@@ -1,14 +1,13 @@
 import { revalidatePath } from 'next/cache';
 import { DEFAULT_QURBAN_LOCATION, findQurbanLocation, STAGES } from '@/lib/data';
-import { validCommitteePin } from '@/lib/committee-pin';
+import { authorizePortal } from '@/lib/server-auth';
 import { PHOTO_SIGNATURES } from '@/lib/photo-files';
 import { recordStage } from '@/lib/repository';
 
 const MAX_PHOTO_SIZE = 4 * 1024 * 1024;
 export async function POST(request) {
-  if (!validCommitteePin(request)) {
-    return Response.json({ error: 'Incorrect committee PIN.' }, { status: 403 });
-  }
+  const { response } = await authorizePortal(request, ['panit']);
+  if (response) return response;
   if (Number(request.headers.get('content-length')) > MAX_PHOTO_SIZE + 16_384) {
     return Response.json({ error: 'The photo must be under 4 MB.' }, { status: 413 });
   }

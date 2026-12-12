@@ -1,12 +1,5 @@
-import AuthShell from '@/components/AuthShell';
-import { VerifyForm } from '@/components/forms';
-
-export const metadata = { title: 'Verify email' };
+import { redirect } from 'next/navigation';
 
 export default function Page() {
-  return (
-    <AuthShell>
-      <VerifyForm />
-    </AuthShell>
-  );
+  redirect('/login');
 }

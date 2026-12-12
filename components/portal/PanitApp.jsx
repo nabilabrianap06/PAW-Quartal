@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../Icon';
 import { Alert, Chip, Placeholder } from '../ui';
-import { PinScreen, PortalRoleGate, TopBar } from './shared';
+import { PinScreen, PortalRoleGate, TopBar, lockPortal } from './shared';
 import { STAGES } from '@/lib/data';
+import { notifySessionChange } from '@/lib/session';
 
 const pad = n => String(n).padStart(2, '0');
 const INITIAL_ANIMAL_ID = 'C-07';
@@ -19,7 +20,7 @@ export default function PanitApp({ animals: initial, location }) {
 function PanitWorkflow({ initial, location }) {
   const initialAnimal = initial.find(animal => animal.id === INITIAL_ANIMAL_ID) ?? initial[0];
   const [step, setStep] = useState('pin');
-  const [pin, setPin] = useState('');
+  const [resumeStep, setResumeStep] = useState('select');
   const [animals, setAnimals] = useState(initial);
   const [animalId, setAnimalId] = useState(initialAnimal.id);
   const [stage, setStage] = useState(() => Math.min(STAGES.length, initialAnimal.stage + 1));
@@ -32,10 +33,11 @@ function PanitWorkflow({ initial, location }) {
   const mediaUrl = media?.url;
   useEffect(() => () => { if (mediaUrl) URL.revokeObjectURL(mediaUrl); }, [mediaUrl]);
 
-  const unlock = useCallback((value) => { setPin(value); setStep('select'); }, []);
-  function exit() {
+  const unlock = useCallback(() => setStep(resumeStep), [resumeStep]);
+  async function exit() {
+    if (!await lockPortal()) return;
+    setResumeStep('select');
     setStep('pin');
-    setPin('');
     setMedia(null);
     setError('');
   }
@@ -57,10 +59,15 @@ function PanitWorkflow({ initial, location }) {
       if (media?.kind === 'photo') form.set('photo', media.blob, media.name || 'photo.jpg');
       const response = await fetch('/api/stages', {
         method: 'POST',
-        headers: { 'x-committee-pin': pin },
         body: form,
       });
       const saved = await response.json();
+      if (response.status === 401 || response.status === 403) {
+        notifySessionChange();
+        setResumeStep('preview');
+        setStep('pin');
+        return;
+      }
       if (!response.ok) throw new Error(saved.error || 'The stage could not be saved. Try again.');
       setAnimals(list => list.map(a => a.id === saved.animal.id ? saved.animal : a));
       setResult({ time: saved.time, photoSaved: media?.kind === 'photo' });
@@ -73,7 +80,7 @@ function PanitWorkflow({ initial, location }) {
     }
   }
 
-  if (step === 'pin') return <PinScreen portal="Field Committee Portal" requiredRole="panit" locationName={location.name} onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Field Committee Portal" locationName={location.name} onSuccess={unlock} />;
   if (step === 'select') return (
     <SelectStep locationName={location.name} animals={animals} animalId={animalId} setAnimalId={(id) => {
       setAnimalId(id);
