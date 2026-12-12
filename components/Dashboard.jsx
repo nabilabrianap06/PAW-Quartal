@@ -81,9 +81,11 @@ export default function Dashboard({ animals }) {
                 <span className="caption muted">{session.email}</span>
               </div>
             </div>
-            <Chip tone="success" icon="checkCircle">Email verified</Chip>
             <hr />
-            <button className="btn btn--secondary btn--block" onClick={() => { clearSession(); window.location.href = '/'; }}>
+            <button className="btn btn--secondary btn--block" onClick={async () => {
+              if (await clearSession()) window.location.href = '/';
+              else window.alert('Could not log out. Try again.');
+            }}>
               <Icon name="logout" size={18} />Log out
             </button>
           </section>

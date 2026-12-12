@@ -3,14 +3,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '../Icon';
 import { Alert, Avatar, Chip } from '../ui';
-import { PinScreen, PortalRoleGate, TopBar } from './shared';
-import {
-  ROLES,
-  getAccountRole,
-  getAccounts,
-  onSessionChange,
-  updateAccountRole,
-} from '@/lib/session';
+import { PinScreen, PortalRoleGate, TopBar, lockPortal } from './shared';
+import { ROLES, getAccountRole, notifySessionChange } from '@/lib/session';
 
 const ROLE_TONE = {
   donor: 'neutral',
@@ -20,7 +14,7 @@ const ROLE_TONE = {
   admin: 'warning',
 };
 
-const ASSIGNABLE_ROLES = ['donor', 'panit', 'acara', 'inspector', 'admin'];
+const ASSIGNABLE_ROLES = Object.keys(ROLES);
 
 export default function AdminApp() {
   return (
@@ -37,44 +31,66 @@ function AdminWorkflow({ currentAdmin }) {
   const [roleFilter, setRoleFilter] = useState('all');
   const [notice, setNotice] = useState(null);
 
-  const refreshAccounts = useCallback(() => {
-    setAccounts(getAccounts());
-  }, []);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!unlocked) return;
-    refreshAccounts();
-    return onSessionChange(refreshAccounts);
-  }, [unlocked, refreshAccounts]);
-
-  const handleUnlock = useCallback(() => {
-    setUnlocked(true);
-  }, []);
-
-  const handleLock = useCallback(() => {
-    setUnlocked(false);
-    setNotice(null);
-  }, []);
-
-  function handleRoleChange(targetAccount, nextRole) {
-    if (targetAccount.email.toLowerCase() === currentAdmin.email.toLowerCase()) {
-      setNotice({
-        tone: 'warning',
-        title: 'Action blocked',
-        body: 'You cannot change your own administrator role while signed in.',
-      });
-      return;
+    const controller = new AbortController();
+    async function loadAccounts() {
+      try {
+        const response = await fetch('/api/admin/accounts', { signal: controller.signal, cache: 'no-store' });
+        const data = await response.json();
+        if (response.status === 401 || response.status === 403) {
+          setUnlocked(false);
+          notifySessionChange();
+        }
+        if (!response.ok) throw new Error(data.error);
+        if (!controller.signal.aborted) setAccounts(data.accounts);
+      } catch (error) {
+        if (!controller.signal.aborted) setNotice({ tone: 'danger', title: 'Could not load accounts', body: error.message });
+      }
     }
+    loadAccounts();
+    return () => controller.abort();
+  }, [unlocked]);
 
-    const updated = updateAccountRole(targetAccount.email, nextRole);
-    if (!updated) return;
+  const handleUnlock = useCallback(() => setUnlocked(true), []);
 
-    refreshAccounts();
-    setNotice({
-      tone: 'success',
-      title: 'Role updated',
-      body: `${updated.name} (${updated.email}) is now assigned as ${ROLES[nextRole]}.`,
-    });
+  async function handleLock() {
+    if (!await lockPortal('/api/admin-pin')) return;
+    setUnlocked(false);
+    setAccounts([]);
+    setNotice(null);
+  }
+
+  async function handleRoleChange(targetAccount, nextRole) {
+    if (saving) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const response = await fetch('/api/admin/accounts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: targetAccount.email, role: nextRole }),
+      });
+      const data = await response.json();
+      if (response.status === 401 || response.status === 403) {
+        setUnlocked(false);
+        setAccounts([]);
+        notifySessionChange();
+      }
+      if (!response.ok) throw new Error(data.error);
+      setAccounts(list => list.map(account => account.email === data.account.email ? data.account : account));
+      setNotice({
+        tone: 'success',
+        title: 'Role updated',
+        body: data.account.name + ' is now assigned as ' + ROLES[data.account.role] + '.',
+      });
+    } catch (error) {
+      setNotice({ tone: 'danger', title: 'Could not update role', body: error.message });
+    } finally {
+      setSaving(false);
+    }
   }
 
   const counts = useMemo(() => {
@@ -102,9 +118,7 @@ function AdminWorkflow({ currentAdmin }) {
     return (
       <PinScreen
         portal="Admin Control Panel"
-        requiredRole="admin"
         endpoint="/api/admin-pin"
-        headerName="x-admin-pin"
         heading="Enter admin PIN"
         description="Use the separate 6-digit administrator PIN."
         locationName="System Administration"
@@ -123,7 +137,7 @@ function AdminWorkflow({ currentAdmin }) {
             <span className="overline">Administrator Console</span>
             <h1 className="h2">Account &amp; Role Management</h1>
             <p className="small muted">
-              Signed in as <strong>{currentAdmin.name}</strong> ({currentAdmin.email}). Assign staff roles to grant PIN portal access.
+              Signed in as <strong>{currentAdmin.name}</strong> ({currentAdmin.email}). Confirm who owns each account before assigning a staff role.
             </p>
           </div>
           <Link href="/dashboard" className="btn btn--secondary">
@@ -190,7 +204,6 @@ function AdminWorkflow({ currentAdmin }) {
                         <strong>{acc.name}</strong>
                         {isSelf && <Chip tone="primary">You</Chip>}
                         <Chip tone={ROLE_TONE[role] || 'neutral'}>{ROLES[role] || 'Donor'}</Chip>
-                        {!acc.verified && <Chip tone="danger">Unverified</Chip>}
                       </div>
                       <span className="caption muted">{acc.email}</span>
                     </div>
@@ -200,7 +213,7 @@ function AdminWorkflow({ currentAdmin }) {
                     <label className="select" aria-label={`Assign role for ${acc.name}`}>
                       <select
                         value={role}
-                        disabled={isSelf}
+                        disabled={isSelf || saving}
                         onChange={e => handleRoleChange(acc, e.target.value)}
                       >
                         {ASSIGNABLE_ROLES.map(r => (

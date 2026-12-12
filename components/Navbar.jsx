@@ -64,7 +64,10 @@ export default function Navbar({ active = 'tracking', location = DEFAULT_QURBAN_
                     </Link>
                   )}
                   <Link href="/dashboard" role="menuitem" onClick={() => setMenu(false)}>My animals</Link>
-                  <button role="menuitem" onClick={() => { clearSession(); setMenu(false); window.location.href = '/'; }}>
+                  <button role="menuitem" onClick={async () => {
+                    if (await clearSession()) window.location.href = '/';
+                    else window.alert('Could not log out. Try again.');
+                  }}>
                     <Icon name="logout" size={16} /> Log out
                   </button>
                 </div>

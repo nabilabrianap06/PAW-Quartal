@@ -1,11 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import Icon from '../Icon';
 import { Alert, Chip, IconTile, Logo } from '../ui';
 import { MOSQUE } from '@/lib/data';
-import { ROLES, ROLE_HOME, canAccessPortal, clearSession, getAccountRole, getSession, onSessionChange } from '@/lib/session';
-import { formatRemainingLockout, getPinLockoutStatus, recordFailedPinAttempt, resetPinAttempts } from '@/lib/pin-lockout';
+import { ROLES, ROLE_HOME, clearSession, getAccountRole, notifySessionChange } from '@/lib/session';
+import { useSession } from '@/lib/useSession';
+import { PIN_ATTEMPTS, formatRemainingLockout } from '@/lib/pin-lockout';
 
 export function TopBar({ title, dark, onExit, locationName = MOSQUE }) {
   return (
@@ -23,16 +24,8 @@ export function TopBar({ title, dark, onExit, locationName = MOSQUE }) {
 }
 
 export function PortalRoleGate({ requiredRole, portalName, children }) {
-  const [hydrated, setHydrated] = useState(false);
-  const [session, setSessionState] = useState(null);
-
-  useEffect(() => {
-    setSessionState(getSession());
-    setHydrated(true);
-    return onSessionChange(() => setSessionState(getSession()));
-  }, []);
-
-  if (!hydrated) {
+  const session = useSession();
+  if (session === undefined) {
     return (
       <div className="phone phone--pin">
         <div className="pin">
@@ -68,7 +61,7 @@ export function PortalRoleGate({ requiredRole, portalName, children }) {
     );
   }
 
-  if (!canAccessPortal(session, requiredRole)) {
+  if (session.role !== requiredRole) {
     const currentRole = getAccountRole(session);
     const currentLabel = ROLES[currentRole] || 'Donor';
     const fallbackRoute = ROLE_HOME[currentRole] || '/dashboard';
@@ -94,9 +87,9 @@ export function PortalRoleGate({ requiredRole, portalName, children }) {
           <button
             type="button"
             className="btn btn--secondary btn--lg btn--block"
-            onClick={() => {
-              clearSession();
-              window.location.href = '/login';
+            onClick={async () => {
+              if (await clearSession()) window.location.href = '/login';
+              else window.alert('Could not sign out. Try again.');
             }}
           >
             Switch account
@@ -106,142 +99,148 @@ export function PortalRoleGate({ requiredRole, portalName, children }) {
     );
   }
 
-  return typeof children === 'function' ? children(session) : children;
+  return <Fragment key={session.email}>{typeof children === 'function' ? children(session) : children}</Fragment>;
 }
 
-// Verify the shared demo PIN on the server before opening a restricted portal.
+export async function lockPortal(endpoint = '/api/demo-pin') {
+  try {
+    const response = await fetch(endpoint, { method: 'DELETE' });
+    if (response.ok) return true;
+    if (response.status === 401 || response.status === 403) {
+      notifySessionChange();
+      return true;
+    }
+  } catch {}
+  window.alert('Could not lock this portal. Try again.');
+  return false;
+}
+
 export function PinScreen({
   portal,
-  requiredRole,
   onSuccess,
   locationName = MOSQUE,
   endpoint = '/api/demo-pin',
-  headerName = 'x-committee-pin',
   heading = 'Enter committee PIN',
   description = 'Use your 6-digit PIN',
 }) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
-  const [session, setSessionState] = useState(null);
-  const [lockStatus, setLockStatus] = useState({ locked: false, remainingAttempts: 4, remainingMs: 0 });
+  const [loading, setLoading] = useState(true);
+  const [attempts, setAttempts] = useState(PIN_ATTEMPTS);
+  const [remainingMs, setRemainingMs] = useState(0);
+  const locked = remainingMs > 0;
 
-  const scope = requiredRole || portal;
-  const identifier = session?.email || 'device';
+  function applyStatus(status) {
+    if (typeof status.remainingAttempts === 'number') setAttempts(status.remainingAttempts);
+    if (typeof status.remainingMs === 'number') setRemainingMs(status.remainingMs);
+  }
 
   useEffect(() => {
-    const current = getSession();
-    setSessionState(current);
-    setLockStatus(getPinLockoutStatus(scope, current?.email || 'device'));
-    return onSessionChange(() => {
-      const updated = getSession();
-      setSessionState(updated);
-      setLockStatus(getPinLockoutStatus(scope, updated?.email || 'device'));
-    });
-  }, [scope]);
+    const controller = new AbortController();
+    async function loadStatus() {
+      try {
+        const response = await fetch(endpoint, { signal: controller.signal, cache: 'no-store' });
+        if (response.ok) applyStatus(await response.json());
+        else if (response.status === 401 || response.status === 403) notifySessionChange();
+      } catch {
+        if (!controller.signal.aborted) setError('Could not load PIN status.');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    loadStatus();
+    return () => controller.abort();
+  }, [endpoint]);
 
-  // Refresh live countdown while locked out
   useEffect(() => {
-    if (!lockStatus.locked) return;
+    if (!locked) return;
+    const deadline = Date.now() + remainingMs;
     const timer = setInterval(() => {
-      setLockStatus(getPinLockoutStatus(scope, identifier));
+      const left = Math.max(0, deadline - Date.now());
+      setRemainingMs(left);
+      if (!left) {
+        setAttempts(PIN_ATTEMPTS);
+        setError('');
+      }
     }, 1000);
     return () => clearInterval(timer);
-  }, [lockStatus.locked, scope, identifier]);
+  }, [locked]); // Only start a new timer when a lock begins.
 
-  useEffect(() => {
-    if (value.length !== 6 || lockStatus.locked) return;
-    const controller = new AbortController();
-    let reset;
+  async function submit(pin) {
     setChecking(true);
-
-    function reject(message) {
-      setError(message);
-      reset = setTimeout(() => {
-        setValue('');
-        setChecking(false);
-      }, 700);
-    }
-
-    fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        [headerName]: value,
-        'x-portal-scope': scope,
-        'x-account-email': identifier,
-      },
-      signal: controller.signal,
-    }).then(response => {
-      if (controller.signal.aborted) return;
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin }),
+      });
       if (response.ok) {
-        resetPinAttempts(scope, identifier);
-        setChecking(false);
-        onSuccess(value, session);
-      } else if (response.status === 403 || response.status === 429) {
-        const nextStatus = recordFailedPinAttempt(scope, identifier);
-        setLockStatus(nextStatus);
-        if (nextStatus.locked) {
-          reject(`Too many wrong attempts (4/4). Locked for ${formatRemainingLockout(nextStatus.remainingMs)}.`);
-        } else {
-          const word = nextStatus.remainingAttempts === 1 ? 'attempt' : 'attempts';
-          reject(`Incorrect PIN. ${nextStatus.remainingAttempts} ${word} left before 2-hour lockout.`);
-        }
-      } else {
-        reject('Could not check the PIN. Try again.');
+        onSuccess();
+        return;
       }
-    }).catch(() => {
-      if (!controller.signal.aborted) reject('Could not check the PIN. Try again.');
-    });
+      const status = await response.json();
+      applyStatus(status);
+      setError(status.error || 'Could not check the PIN. Try again.');
+      if (response.status === 401 || (response.status === 403 && status.remainingAttempts === undefined)) {
+        notifySessionChange();
+      }
+    } catch {
+      setError('Could not check the PIN. Try again.');
+    } finally {
+      setValue('');
+      setChecking(false);
+    }
+  }
 
-    return () => { controller.abort(); clearTimeout(reset); };
-  }, [value, lockStatus.locked, endpoint, headerName, scope, identifier, onSuccess, session]);
+  function press(digit) {
+    if (locked || checking || loading || value.length >= 6) return;
+    const next = value + digit;
+    setError('');
+    setValue(next);
+    if (next.length === 6) submit(next);
+  }
+
+  function back() {
+    if (locked || checking || loading) return;
+    setError('');
+    setValue(value.slice(0, -1));
+  }
 
   useEffect(() => {
-    const onKey = (e) => {
-      if (lockStatus.locked || checking) return;
-      if (/^\d$/.test(e.key)) press(e.key);
-      else if (e.key === 'Backspace') back();
-    };
+    function onKey(event) {
+      if (/^\d$/.test(event.key)) press(event.key);
+      else if (event.key === 'Backspace') back();
+    }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  function press(d) {
-    if (lockStatus.locked || checking) return;
-    setError('');
-    setValue(v => (v.length < 6 ? v + d : v));
-  }
-  function back() {
-    if (lockStatus.locked || checking) return;
-    setError('');
-    setValue(v => v.slice(0, -1));
-  }
-
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'back'];
-  const lockedMessage = lockStatus.locked
-    ? `PIN locked for ${formatRemainingLockout(lockStatus.remainingMs)} after 4 failed attempts.`
+  const lockedMessage = locked
+    ? `PIN locked for ${formatRemainingLockout(remainingMs)} after 4 failed attempts.`
     : '';
 
   return (
     <div className="phone phone--pin">
       <Chip tone="primary" icon="shield" large>{portal}</Chip>
       <div className="pin">
-        <IconTile icon="lock" size={56} tone={lockStatus.locked || error ? 'danger' : 'primary'} />
+        <IconTile icon="lock" size={56} tone={locked || error ? 'danger' : 'primary'} />
         <div className="stack-6 center">
-          <h1 className="h2">{lockStatus.locked ? 'PIN temporarily locked' : heading}</h1>
+          <h1 className="h2">{locked ? 'PIN temporarily locked' : heading}</h1>
           <p className="small muted">
-            {session ? `Signed in as ${session.name} · ` : ''}
-            {lockStatus.locked
+
+            {locked
               ? 'Maximum PIN retries reached.'
-              : `${description} (${lockStatus.remainingAttempts} of 4 attempts remaining).`}
+              : `${description} (${attempts} of 4 attempts remaining).`}
           </p>
         </div>
-        <div className={`pin__boxes ${lockStatus.locked || error ? 'is-error' : ''}`} aria-label={`${value.length} of 6 digits entered`}>
+        <div className={`pin__boxes ${locked || error ? 'is-error' : ''}`} aria-label={`${value.length} of 6 digits entered`}>
           {Array.from({ length: 6 }, (_, i) => (
-            <span key={i} className={`pin__box ${i === value.length && !error && !lockStatus.locked ? 'is-focus' : ''}`}>{i < value.length && <i />}</span>
+            <span key={i} className={`pin__box ${i === value.length && !error && !locked ? 'is-focus' : ''}`}>{i < value.length && <i />}</span>
           ))}
         </div>
-        {lockStatus.locked
+        {locked
           ? <Chip tone="danger" icon="alert" large>{lockedMessage}</Chip>
           : error
             ? <Chip tone="danger" icon="alert" large>{error}</Chip>
@@ -252,7 +251,7 @@ export function PinScreen({
           <button
             key={i}
             className="keypad__key"
-            disabled={lockStatus.locked || checking}
+            disabled={locked || checking || loading}
             onClick={() => (k === 'back' ? back() : press(k))}
             aria-label={k === 'back' ? 'Delete' : k}
           >

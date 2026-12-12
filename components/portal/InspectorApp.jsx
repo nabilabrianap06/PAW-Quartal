@@ -3,9 +3,10 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '../Icon';
 import { Alert, Chip, IconTile } from '../ui';
-import { PinScreen, PortalRoleGate, TopBar } from './shared';
+import { PinScreen, PortalRoleGate, TopBar, lockPortal } from './shared';
 import { ResultMark } from '../halal/parts';
 import { CHECKPOINTS, SEVERITY, VERDICTS, julehaValid, nowWIB, verdictOf } from '@/lib/halal-data';
+import { notifySessionChange } from '@/lib/session';
 
 // Halal inspector portal (mobile-first, one control point per screen so it
 // can be used with gloves on the slaughter floor).
@@ -23,14 +24,18 @@ export default function InspectorApp({ rphs, recentInspections }) {
   );
 }
 
-function InspectorWorkflow({ rphs, recentInspections, inspectorName }) {
+function InspectorWorkflow({ rphs: sites, recentInspections, inspectorName }) {
+  const rphs = useMemo(
+    () => sites.filter(site => !site.suspended && site.inspectors.includes(inspectorName)),
+    [sites, inspectorName],
+  );
   const [step, setStep] = useState('pin');
-  const [pin, setPin] = useState('');
+  const [resumeStep, setResumeStep] = useState('setup');
   const [requestId, setRequestId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [recent, setRecent] = useState(recentInspections);
-  const [rphId, setRphId] = useState(rphs.find(r => !r.suspended)?.id);
+  const [rphId, setRphId] = useState(rphs[0]?.id);
   const [slId, setSlId] = useState(null);
   const [species, setSpecies] = useState(null);
   const [heads, setHeads] = useState(10);
@@ -53,10 +58,17 @@ function InspectorWorkflow({ rphs, recentInspections, inspectorName }) {
     setSlId(rph.slaughterers.find(julehaValid)?.id || rph.slaughterers[0].id);
     setSpecies(rph.species[0]);
     setHeads(rph.kind === 'poultry' ? 1000 : 10);
-  }, [rphId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rph]);
 
-  const unlock = useCallback(value => { setPin(value); setStep('setup'); }, []);
-  const exit = () => { setPin(''); setStep('pin'); setAnswers({}); setIndex(0); setError(''); };
+  const unlock = useCallback(() => setStep(resumeStep), [resumeStep]);
+  async function exit() {
+    if (!await lockPortal()) return;
+    setResumeStep('setup');
+    setStep('pin');
+    setAnswers({});
+    setIndex(0);
+    setError('');
+  }
 
   function start() {
     // Prefill what the system already knows; the inspector still confirms each point.
@@ -88,7 +100,6 @@ function InspectorWorkflow({ rphs, recentInspections, inspectorName }) {
       species,
       heads: Number(heads),
       slaughtererId: slId,
-      inspector: inspectorName,
       results,
       notes,
     }));
@@ -96,9 +107,15 @@ function InspectorWorkflow({ rphs, recentInspections, inspectorName }) {
     setBusy(true);
     try {
       const response = await fetch('/api/halal/inspections', {
-        method: 'POST', headers: { 'x-committee-pin': pin }, body,
+        method: 'POST', body,
       });
       const result = await response.json().catch(() => null);
+      if (response.status === 401 || response.status === 403) {
+        notifySessionChange();
+        setResumeStep('review');
+        setStep('pin');
+        return;
+      }
       if (!response.ok || !result?.batch) throw new Error(result?.error || 'Could not save the inspection. Try again.');
       setSaved(result);
       setRecent(list => [result.batch, ...list.filter(item => item.code !== result.batch.code)].slice(0, 3));
@@ -110,7 +127,18 @@ function InspectorWorkflow({ rphs, recentInspections, inspectorName }) {
     }
   }
 
-  if (step === 'pin') return <PinScreen portal="Halal Inspector Portal" requiredRole="inspector" onSuccess={unlock} />;
+  if (step === 'pin') return <PinScreen portal="Halal Inspector Portal" onSuccess={unlock} />;
+
+  if (!rph) return (
+    <div className="phone">
+      <TopBar title="Halal Inspector Portal" onExit={exit} />
+      <div className="phone__body">
+        <Alert tone="warning" title="No active site assignments">
+          Ask the coordinator to confirm your name on the slaughterhouse inspector roster.
+        </Alert>
+      </div>
+    </div>
+  );
 
   if (step === 'setup') return (
     <SetupStep rphs={rphs} rph={rph} setRphId={setRphId} slId={slId} setSlId={setSlId}
